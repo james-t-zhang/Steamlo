@@ -7,14 +7,21 @@ export interface Platforms {
   linux: boolean;
 }
 
+/** Steam user review summary, e.g. "Overwhelmingly Positive", 96% of 513,965. */
+export interface ReviewSummary {
+  label: string;
+  percentPositive: number;
+  count: number;
+}
+
 /** A single result from the Steam store search. */
 export interface GameSearchResult {
   appId: number;
   name: string;
   imageUrl: string;
-  /** Formatted price, e.g. "$24.99". Null when Steam lists no price (free or unreleased). */
+  /** Formatted price, e.g. "$24.99" or "Free to Play". Null when Steam lists no price (e.g. unreleased). */
   price: string | null;
-  metascore: number | null;
+  reviews: ReviewSummary | null;
   platforms: Platforms;
 }
 
@@ -58,6 +65,8 @@ export interface GameDetails {
   metacritic: { score: number; url: string } | null;
   /** Total Steam user recommendations, when Steam reports it. */
   recommendations: number | null;
+  /** Steam user review summary. Null when unavailable. */
+  reviews: ReviewSummary | null;
   screenshots: Screenshot[];
 }
 
@@ -68,6 +77,10 @@ export interface PlayerSummary {
   avatarUrl: string;
   /** False when the profile is private or friends-only. */
   isPublic: boolean;
+}
+
+export interface ResolvedProfile {
+  steamId: string;
 }
 
 export interface OwnedGame {

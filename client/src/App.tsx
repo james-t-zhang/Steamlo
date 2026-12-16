@@ -1,9 +1,18 @@
-import { Link, Route, Routes } from 'react-router'
+import { BrowserRouter, Link, Route, Routes } from 'react-router'
 import { Layout } from './components/Layout'
 import { GameDetail } from './pages/GameDetail'
 import { Rankings } from './pages/Rankings'
 import { Search } from './pages/Search'
 import { Settings } from './pages/Settings'
+
+/** The app with its router, as mounted by main.tsx. */
+export function Root() {
+  return (
+    <BrowserRouter>
+      <App />
+    </BrowserRouter>
+  )
+}
 
 export default function App() {
   return (

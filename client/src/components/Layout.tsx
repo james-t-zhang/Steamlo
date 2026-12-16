@@ -1,4 +1,5 @@
-import { NavLink, Outlet } from 'react-router'
+import { NavLink, Outlet, useLocation } from 'react-router'
+import { ErrorBoundary } from './ErrorBoundary'
 
 const NAV_ITEMS = [
   { to: '/', label: 'Search', icon: '⌕' },
@@ -8,6 +9,7 @@ const NAV_ITEMS = [
 
 /** App shell: top bar on desktop, bottom tab bar on mobile (see index.css). */
 export function Layout() {
+  const { pathname } = useLocation()
   return (
     <div className="shell">
       <header className="topbar">
@@ -26,7 +28,9 @@ export function Layout() {
         </nav>
       </header>
       <main className="content">
-        <Outlet />
+        <ErrorBoundary key={pathname}>
+          <Outlet />
+        </ErrorBoundary>
       </main>
     </div>
   )

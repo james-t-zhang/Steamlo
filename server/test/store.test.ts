@@ -1,34 +1,35 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearStoreCaches, getGameDetails, searchGames, toPlainText } from '../src/steam/store';
-import { hadesDetails, hadesSearch, mockFetch } from './helpers';
+import { hadesDetails, hadesItems, hadesSearch, isAppDetailsUrl, isGetItemsUrl, isSearchUrl, mockFetch } from './helpers';
 
 beforeEach(() => clearStoreCaches());
 afterEach(() => vi.unstubAllGlobals());
 
 describe('searchGames', () => {
-  it('maps apps, formats prices and drops non-app results', async () => {
-    const fetch = mockFetch((url) => (url.pathname === '/api/storesearch/' ? { body: hadesSearch } : undefined));
+  it('maps games, drops DLC and hidden items', async () => {
+    const fetch = mockFetch((url) => (isSearchUrl(url) ? { body: hadesSearch } : undefined));
 
-    const res = await searchGames('  Hades ');
+    const res = await searchGames('  Hades ', 'gb');
 
-    expect(fetch.mock.calls[0]?.[0].toString()).toContain('term=Hades');
+    const input = JSON.parse(new URL(fetch.mock.calls[0]![0].toString()).searchParams.get('input_json')!);
+    expect(input).toMatchObject({ search_term: 'Hades', context: { country_code: 'GB' } });
     expect(res.query).toBe('Hades');
     expect(res.results).toEqual([
       {
         appId: 1145360,
         name: 'Hades',
-        imageUrl: 'https://example.test/1145360/capsule.jpg',
+        imageUrl: 'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1145360/abc/capsule_231x87.jpg?t=1',
         price: '$24.99',
-        metascore: 93,
+        reviews: { label: 'Overwhelmingly Positive', percentPositive: 98, count: 280000 },
         platforms: { windows: true, mac: true, linux: false },
       },
       {
-        appId: 755800,
-        name: "Hades' Star",
-        imageUrl: 'https://example.test/755800/capsule.jpg',
-        price: null,
-        metascore: null,
-        platforms: { windows: true, mac: false, linux: false },
+        appId: 216150,
+        name: 'MapleStory',
+        imageUrl: '',
+        price: 'Free to Play',
+        reviews: null,
+        platforms: { windows: true, mac: false, linux: true },
       },
     ]);
   });
@@ -41,14 +42,18 @@ describe('searchGames', () => {
   });
 
   it('handles an empty response', async () => {
-    mockFetch(() => ({ body: {} }));
+    mockFetch(() => ({ body: { response: {} } }));
     expect((await searchGames('zzzz')).results).toEqual([]);
   });
 });
 
 describe('getGameDetails', () => {
-  it('maps store data into GameDetails', async () => {
-    mockFetch((url) => (url.searchParams.get('appids') === '1145360' ? { body: hadesDetails } : undefined));
+  it('maps store data and review summary into GameDetails', async () => {
+    mockFetch((url) => {
+      if (isAppDetailsUrl(url) && url.searchParams.get('appids') === '1145360') return { body: hadesDetails };
+      if (isGetItemsUrl(url)) return { body: hadesItems };
+      return undefined;
+    });
 
     const game = await getGameDetails(1145360);
 
@@ -62,14 +67,22 @@ describe('getGameDetails', () => {
       categories: ['Single-player'],
       metacritic: { score: 93 },
       recommendations: 280000,
+      reviews: { label: 'Overwhelmingly Positive', percentPositive: 98, count: 280000 },
       releaseDate: 'Sep 17, 2020',
       comingSoon: false,
     });
     expect(game.screenshots).toHaveLength(1);
   });
 
+  it('still returns details when the review lookup fails', async () => {
+    mockFetch((url) => (isAppDetailsUrl(url) ? { body: hadesDetails } : { status: 500 }));
+    const game = await getGameDetails(1145360);
+    expect(game.name).toBe('Hades');
+    expect(game.reviews).toBeNull();
+  });
+
   it('throws 404 when Steam reports success: false', async () => {
-    mockFetch(() => ({ body: { '1': { success: false } } }));
+    mockFetch((url) => (isAppDetailsUrl(url) ? { body: { '1': { success: false } } } : { body: { response: {} } }));
     await expect(getGameDetails(1)).rejects.toMatchObject({ status: 404, code: 'not_found' });
   });
 

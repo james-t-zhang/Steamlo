@@ -1,5 +1,6 @@
 import type { GameSearchResult } from '@steamlo/shared'
 import { Link, useSearchParams } from 'react-router'
+import { ReviewBadge } from '../components/ReviewBadge'
 import { ErrorMessage, Spinner } from '../components/Status'
 import { api } from '../lib/api'
 import { useAsync, useDebouncedValue } from '../lib/hooks'
@@ -55,10 +56,12 @@ function SearchResultItem({ game }: { game: GameSearchResult }) {
         <img src={game.imageUrl} alt="" className="result-image" loading="lazy" width={231} height={87} />
         <div className="result-body">
           <span className="result-name">{game.name}</span>
-          <span className="result-meta">
-            {game.price ?? 'Free / unlisted'}
-            {game.metascore !== null && <span className="badge">MC {game.metascore}</span>}
-          </span>
+          <span className="result-meta">{game.price ?? 'Not for sale'}</span>
+          {game.reviews && (
+            <span className="result-meta">
+              <ReviewBadge reviews={game.reviews} />
+            </span>
+          )}
         </div>
       </Link>
     </li>

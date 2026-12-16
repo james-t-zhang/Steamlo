@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { config } from '../src/config';
-import { clearWebApiCaches, getOwnedGames, getPlayerSummary, isSteamId64 } from '../src/steam/webApi';
+import {
+  clearWebApiCaches,
+  getOwnedGames,
+  getPlayerSummary,
+  isSteamId64,
+  parseProfileRef,
+  resolveSteamId,
+} from '../src/steam/webApi';
 import { mockFetch } from './helpers';
 
 vi.mock('../src/config', () => ({
@@ -22,6 +29,46 @@ describe('isSteamId64', () => {
     ['12345678901234567', false],
     ['7656119796028793a', false],
   ])('%s -> %s', (id, ok) => expect(isSteamId64(id)).toBe(ok));
+});
+
+describe('parseProfileRef', () => {
+  it.each([
+    [STEAM_ID, { kind: 'steamId', steamId: STEAM_ID }],
+    [`https://steamcommunity.com/profiles/${STEAM_ID}/`, { kind: 'steamId', steamId: STEAM_ID }],
+    [`steamcommunity.com/profiles/${STEAM_ID}`, { kind: 'steamId', steamId: STEAM_ID }],
+    ['https://steamcommunity.com/id/GabeLoganNewell/', { kind: 'vanity', name: 'GabeLoganNewell' }],
+    ['https://www.steamcommunity.com/id/gaben?l=en', { kind: 'vanity', name: 'gaben' }],
+    ['  gaben  ', { kind: 'vanity', name: 'gaben' }],
+    ['https://steamcommunity.com/profiles/123', null],
+    ['https://example.com/id/gaben', null],
+    ['has spaces', null],
+    ['x', null],
+  ])('%s', (input, expected) => expect(parseProfileRef(input)).toEqual(expected));
+});
+
+describe('resolveSteamId', () => {
+  it('returns a SteamID64 without calling Steam', async () => {
+    const fetch = mockFetch(() => undefined);
+    expect(await resolveSteamId(STEAM_ID)).toBe(STEAM_ID);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('resolves a custom profile name', async () => {
+    const fetch = mockFetch(() => ({ body: { response: { success: 1, steamid: STEAM_ID } } }));
+    expect(await resolveSteamId('https://steamcommunity.com/id/gaben')).toBe(STEAM_ID);
+    const url = new URL(fetch.mock.calls[0]![0].toString());
+    expect(url.pathname).toBe('/ISteamUser/ResolveVanityURL/v1/');
+    expect(url.searchParams.get('vanityurl')).toBe('gaben');
+  });
+
+  it('throws 404 when the name does not exist', async () => {
+    mockFetch(() => ({ body: { response: { success: 42, message: 'No match' } } }));
+    await expect(resolveSteamId('nobody_here')).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('throws 400 on unrecognizable input', async () => {
+    await expect(resolveSteamId('not a profile!')).rejects.toMatchObject({ status: 400 });
+  });
 });
 
 describe('getPlayerSummary', () => {

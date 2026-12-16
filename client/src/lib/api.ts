@@ -1,4 +1,11 @@
-import type { ApiError, GameDetails, GameSearchResponse } from '@steamlo/shared'
+import type {
+  ApiError,
+  GameDetails,
+  GameSearchResponse,
+  OwnedGamesResponse,
+  PlayerSummary,
+  ResolvedProfile,
+} from '@steamlo/shared'
 
 const BASE_URL = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '')
 
@@ -38,4 +45,9 @@ export const api = {
   searchGames: (q: string, signal?: AbortSignal) =>
     get<GameSearchResponse>(`/api/games/search?q=${encodeURIComponent(q)}`, signal),
   getGame: (appId: number, signal?: AbortSignal) => get<GameDetails>(`/api/games/${appId}`, signal),
+  resolveProfile: (q: string, signal?: AbortSignal) =>
+    get<ResolvedProfile>(`/api/players/resolve?q=${encodeURIComponent(q)}`, signal),
+  getPlayer: (steamId: string, signal?: AbortSignal) => get<PlayerSummary>(`/api/players/${steamId}`, signal),
+  getOwnedGames: (steamId: string, signal?: AbortSignal) =>
+    get<OwnedGamesResponse>(`/api/players/${steamId}/games`, signal),
 }

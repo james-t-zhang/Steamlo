@@ -1,6 +1,7 @@
 import type { GameDetails } from '@steamlo/shared'
 import type { ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
+import { ReviewBadge } from '../components/ReviewBadge'
 import { ErrorMessage, Spinner } from '../components/Status'
 import { api } from '../lib/api'
 import { useAsync } from '../lib/hooks'
@@ -68,6 +69,12 @@ function GameView({ game }: { game: GameDetails }) {
       </p>
 
       {game.shortDescription && <p>{game.shortDescription}</p>}
+
+      {game.reviews && (
+        <p>
+          <ReviewBadge reviews={game.reviews} detailed />
+        </p>
+      )}
 
       <dl className="facts">
         {game.releaseDate && <Fact label="Released">{game.releaseDate}</Fact>}

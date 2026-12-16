@@ -17,28 +17,53 @@ export function mockFetch(respond: Responder) {
   return fn;
 }
 
+export const isSearchUrl = (url: URL) => url.pathname === '/IStoreQueryService/SearchSuggestions/v1/';
+export const isGetItemsUrl = (url: URL) => url.pathname === '/IStoreBrowseService/GetItems/v1/';
+export const isAppDetailsUrl = (url: URL) => url.pathname === '/api/appdetails';
+
+/** Shape of IStoreQueryService/SearchSuggestions (trimmed). */
 export const hadesSearch = {
-  total: 2,
-  items: [
-    {
-      type: 'app',
-      name: 'Hades',
-      id: 1145360,
-      price: { currency: 'USD', initial: 2499, final: 2499 },
-      tiny_image: 'https://example.test/1145360/capsule.jpg',
-      metascore: '93',
-      platforms: { windows: true, mac: true, linux: false },
-    },
-    {
-      type: 'app',
-      name: "Hades' Star",
-      id: 755800,
-      tiny_image: 'https://example.test/755800/capsule.jpg',
-      metascore: '',
-      platforms: { windows: true, mac: false, linux: false },
-    },
-    { type: 'sub', name: 'Hades Bundle', id: 999 },
-  ],
+  response: {
+    store_items: [
+      {
+        id: 1145360,
+        type: 0,
+        name: 'Hades',
+        visible: true,
+        assets: { asset_url_format: 'steam/apps/1145360/${FILENAME}?t=1', small_capsule: 'abc/capsule_231x87.jpg' },
+        platforms: { windows: true, mac: true },
+        reviews: {
+          summary_filtered: { review_count: 280000, percent_positive: 98, review_score_label: 'Overwhelmingly Positive' },
+        },
+        best_purchase_option: { formatted_final_price: '$24.99' },
+      },
+      {
+        id: 216150,
+        type: 0,
+        name: 'MapleStory',
+        visible: true,
+        is_free: true,
+        platforms: { windows: true, steamos_linux: true },
+      },
+      { id: 2530380, type: 4, name: 'Hades DLC Pack', visible: true },
+      { id: 999, type: 0, name: 'Hidden Game', visible: false },
+    ],
+  },
+};
+
+/** Shape of IStoreBrowseService/GetItems with include_reviews. */
+export const hadesItems = {
+  response: {
+    store_items: [
+      {
+        id: 1145360,
+        type: 0,
+        reviews: {
+          summary_filtered: { review_count: 280000, percent_positive: 98, review_score_label: 'Overwhelmingly Positive' },
+        },
+      },
+    ],
+  },
 };
 
 export const hadesDetails = {

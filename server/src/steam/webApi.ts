@@ -3,7 +3,7 @@
 
 import type { OwnedGame, OwnedGamesResponse, PlayerSummary } from '@steamlo/shared';
 import { config } from '../config';
-import { notConfigured, notFound } from '../lib/errors';
+import { badRequest, notConfigured, notFound } from '../lib/errors';
 import { TtlCache } from '../lib/TtlCache';
 import { getJson } from './http';
 
@@ -32,12 +32,60 @@ const ownedGamesCache = new TtlCache<OwnedGamesResponse>(5 * 60_000);
 
 export function clearWebApiCaches(): void {
   playerCache.clear();
+  vanityCache.clear();
   ownedGamesCache.clear();
 }
 
 /** A SteamID64 is a 17-digit number starting with 7656119. */
 export function isSteamId64(value: string): boolean {
   return /^7656119\d{10}$/.test(value);
+}
+
+export type ProfileRef = { kind: 'steamId'; steamId: string } | { kind: 'vanity'; name: string };
+
+/**
+ * Interprets what a user typed to identify a Steam profile:
+ * a SteamID64, a steamcommunity.com/profiles/<id> or /id/<name> URL, or a bare custom URL name.
+ * Returns null when it can't be any of those.
+ */
+export function parseProfileRef(input: string): ProfileRef | null {
+  const value = input.trim();
+  if (isSteamId64(value)) return { kind: 'steamId', steamId: value };
+
+  const url = value.match(/^(?:https?:\/\/)?(?:www\.)?steamcommunity\.com\/(profiles|id)\/([^/?#]+)\/?(?:[?#].*)?$/i);
+  if (url) {
+    const type = url[1]!;
+    const part = url[2]!;
+    if (type.toLowerCase() === 'profiles') {
+      return isSteamId64(part) ? { kind: 'steamId', steamId: part } : null;
+    }
+    return /^[\w-]{2,32}$/.test(part) ? { kind: 'vanity', name: part } : null;
+  }
+
+  return /^[\w-]{2,32}$/.test(value) ? { kind: 'vanity', name: value } : null;
+}
+
+const VANITY_SUCCESS = 1;
+const vanityCache = new TtlCache<string>(60 * 60_000);
+
+/** Resolves a custom profile URL name (steamcommunity.com/id/<name>) to a SteamID64. */
+export async function resolveVanityUrl(name: string): Promise<string> {
+  return vanityCache.getOrLoad(name.toLowerCase(), async () => {
+    const url = webApiUrl('ISteamUser/ResolveVanityURL/v1/', { vanityurl: name });
+    const raw = await getJson<{ response?: { success?: number; steamid?: string } }>(url);
+    const steamId = raw.response?.steamid;
+    if (raw.response?.success !== VANITY_SUCCESS || !steamId) {
+      throw notFound(`No Steam profile named "${name}"`);
+    }
+    return steamId;
+  });
+}
+
+/** Turns any supported profile reference into a SteamID64. */
+export async function resolveSteamId(input: string): Promise<string> {
+  const ref = parseProfileRef(input);
+  if (!ref) throw badRequest('Enter a SteamID64, a Steam profile URL, or a custom profile name');
+  return ref.kind === 'steamId' ? ref.steamId : resolveVanityUrl(ref.name);
 }
 
 function webApiUrl(path: string, params: Record<string, string>): URL {

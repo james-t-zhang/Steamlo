@@ -1,10 +1,12 @@
-// Steam storefront API (store.steampowered.com/api). Public, no API key needed.
-// Undocumented by Valve, so every field is treated as optional and mapped defensively.
+// Game search and details. Details come from the storefront API (store.steampowered.com/api),
+// which is public but undocumented, so every field is treated as optional and mapped defensively.
+// Search and review summaries come from the store services in storeService.ts.
 
-import type { GameDetails, GameSearchResponse, GameSearchResult, Platforms } from '@steamlo/shared';
+import type { GameDetails, GameSearchResponse, Platforms, ReviewSummary } from '@steamlo/shared';
 import { notFound } from '../lib/errors';
 import { TtlCache } from '../lib/TtlCache';
 import { getJson } from './http';
+import { getReviewSummary, searchStore } from './storeService';
 
 const STORE_API = 'https://store.steampowered.com/api';
 const MAX_SCREENSHOTS = 12;
@@ -13,21 +15,6 @@ interface RawPlatforms {
   windows?: boolean;
   mac?: boolean;
   linux?: boolean;
-}
-
-interface RawSearchItem {
-  type?: string;
-  id?: number;
-  name?: string;
-  tiny_image?: string;
-  price?: { currency?: string; final?: number };
-  metascore?: string;
-  platforms?: RawPlatforms;
-}
-
-interface RawSearchResponse {
-  total?: number;
-  items?: RawSearchItem[];
 }
 
 interface RawAppData {
@@ -105,23 +92,7 @@ export function toPlainText(html: string): string {
     .trim();
 }
 
-function mapSearchItem(item: RawSearchItem): GameSearchResult | null {
-  if (item.type !== 'app' || typeof item.id !== 'number' || !item.name) return null;
-  const metascore = Number.parseInt(item.metascore ?? '', 10);
-  return {
-    appId: item.id,
-    name: item.name,
-    imageUrl: item.tiny_image ?? '',
-    price:
-      item.price?.final !== undefined && item.price.currency
-        ? formatCents(item.price.final, item.price.currency)
-        : null,
-    metascore: Number.isFinite(metascore) ? metascore : null,
-    platforms: mapPlatforms(item.platforms),
-  };
-}
-
-export function mapAppDetails(appId: number, data: RawAppData): GameDetails {
+export function mapAppDetails(appId: number, data: RawAppData, reviews: ReviewSummary | null = null): GameDetails {
   const po = data.price_overview;
   const discounted = (po?.discount_percent ?? 0) > 0;
   const currency = po?.currency ?? 'USD';
@@ -159,6 +130,7 @@ export function mapAppDetails(appId: number, data: RawAppData): GameDetails {
         ? { score: data.metacritic.score, url: data.metacritic.url }
         : null,
     recommendations: data.recommendations?.total ?? null,
+    reviews,
     screenshots: (data.screenshots ?? [])
       .filter((s) => s.path_thumbnail && s.path_full)
       .slice(0, MAX_SCREENSHOTS)
@@ -169,27 +141,28 @@ export function mapAppDetails(appId: number, data: RawAppData): GameDetails {
 /** Searches the Steam store by name. `cc` is a two-letter country code that sets currency. */
 export async function searchGames(query: string, cc = 'us'): Promise<GameSearchResponse> {
   const term = query.trim();
-  return searchCache.getOrLoad(`${cc}:${term.toLowerCase()}`, async () => {
-    const url = new URL(`${STORE_API}/storesearch/`);
-    url.search = new URLSearchParams({ term, cc, l: 'en' }).toString();
-    const raw = await getJson<RawSearchResponse>(url);
-    const results = (raw.items ?? [])
-      .map(mapSearchItem)
-      .filter((r): r is GameSearchResult => r !== null);
-    return { query: term, results };
-  });
+  return searchCache.getOrLoad(`${cc}:${term.toLowerCase()}`, async () => ({
+    query: term,
+    results: await searchStore(term, cc),
+  }));
 }
 
-/** Fetches store details for one app. Throws a 404 HttpError if Steam has no such app. */
+/**
+ * Fetches store details for one app, plus its review summary. Throws a 404 HttpError if Steam
+ * has no such app. Reviews are optional: if that lookup fails, details are returned without them.
+ */
 export async function getGameDetails(appId: number, cc = 'us'): Promise<GameDetails> {
   return detailsCache.getOrLoad(`${cc}:${appId}`, async () => {
     const url = new URL(`${STORE_API}/appdetails`);
     url.search = new URLSearchParams({ appids: String(appId), cc, l: 'en' }).toString();
-    const raw = await getJson<RawAppDetailsResponse | null>(url);
+    const [raw, reviews] = await Promise.all([
+      getJson<RawAppDetailsResponse | null>(url),
+      getReviewSummary(appId, cc).catch(() => null),
+    ]);
     const entry = raw?.[String(appId)];
     if (!entry?.success || !entry.data) {
       throw notFound(`No Steam app with id ${appId}`);
     }
-    return mapAppDetails(appId, entry.data);
+    return mapAppDetails(appId, entry.data, reviews);
   });
 }

@@ -183,6 +183,27 @@ button {
   color: var(--sale-text);
 }
 
+/* Steam's review colors. */
+.review {
+  font-weight: 600;
+}
+
+.review .muted {
+  font-weight: 400;
+}
+
+.review-positive {
+  color: #66c0f4;
+}
+
+.review-mixed {
+  color: #b9a074;
+}
+
+.review-negative {
+  color: #c35c2c;
+}
+
 /* ---------- Status ---------- */
 
 .status {
@@ -379,6 +400,108 @@ button {
   border-radius: 6px;
   aspect-ratio: 16 / 9;
   object-fit: cover;
+}
+
+/* ---------- Settings / profile ---------- */
+
+.panel {
+  display: grid;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.panel h2 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.panel p {
+  margin: 0;
+}
+
+.panel .button {
+  justify-self: start;
+}
+
+.panel .search-input {
+  background: var(--bg);
+}
+
+.inline-form {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.inline-form .search-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.profile {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.profile-card {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.avatar {
+  border-radius: 8px;
+}
+
+.library {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.library-item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 44px;
+  padding: 0.25rem 0.5rem;
+  border-radius: 6px;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.library-item:hover,
+.library-item:focus-visible {
+  background: var(--surface-hover);
+}
+
+.library-item img,
+.icon-placeholder {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: 4px;
+  background: var(--border);
+}
+
+.library-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.library-hours {
+  font-size: 0.875rem;
+  white-space: nowrap;
 }
 
 /* ---------- Desktop ---------- */
