@@ -14,7 +14,7 @@ export function Rankings() {
       {state.status === 'loading' && <Spinner />}
       {state.status === 'signedOut' && (
         <p>
-          <Link to="/settings">Sign in or create an account</Link> to start ranking.
+          <Link to="/account">Sign in or create an account</Link> to start ranking.
         </p>
       )}
       {state.status === 'signedIn' && (

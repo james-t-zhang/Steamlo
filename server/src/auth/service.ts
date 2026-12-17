@@ -1,10 +1,12 @@
-import type { AuthSession, AuthUser, VerificationRequired } from '@steamlo/shared';
+import type { AuthSession, AuthUser, OAuthProvider, VerificationRequired } from '@steamlo/shared';
 import type { Db } from '../db/prisma';
 import { EmailCodePurpose, Prisma, type User } from '../generated/prisma/client';
 import { badRequest, HttpError, notConfigured } from '../lib/errors';
-import type { GoogleProfile, GoogleVerifier } from './google';
+import type { DiscordExchanger } from './discord';
+import type { GoogleVerifier } from './google';
 import { signInCodeEmail, verifyEmailEmail, type Mailer } from './mailer';
 import { hashPassword, validatePassword, verifyDummyPassword, verifyPassword } from './passwords';
+import type { SteamVerifier } from './steam';
 import { EMAIL_CODE_LENGTH, hashEmailCode, hashToken, newEmailCode, newSessionToken, safeEqualHex } from './tokens';
 
 const SESSION_TTL_MS = 30 * 24 * 60 * 60_000;
@@ -33,23 +35,66 @@ export function toAuthUser(user: User): AuthUser {
     email: user.email,
     firstName: user.firstName,
     lastName: user.lastName,
+    displayName: user.displayName,
     avatarUrl: user.avatarUrl,
     hasPassword: user.passwordHash !== null,
     hasGoogle: user.googleId !== null,
+    hasSteam: user.steamId !== null,
+    hasDiscord: user.discordId !== null,
+    steamId: user.steamId,
     emailVerified: user.emailVerifiedAt !== null,
     createdAt: user.createdAt.toISOString(),
   };
 }
 
+/** A person as a sign-in provider identified them. */
+interface ExternalIdentity {
+  provider: OAuthProvider;
+  /** The provider's stable account id. */
+  id: string;
+  /** Only an email the provider has verified, so it can be trusted for linking. */
+  email: string | null;
+  firstName?: string | null;
+  lastName?: string | null;
+  displayName?: string | null;
+  avatarUrl?: string | null;
+}
+
+const PROVIDERS = {
+  google: { name: 'Google', field: 'googleId' },
+  steam: { name: 'Steam', field: 'steamId' },
+  discord: { name: 'Discord', field: 'discordId' },
+} as const;
+
+function byProviderId(provider: OAuthProvider, id: string): Prisma.UserWhereUniqueInput {
+  switch (provider) {
+    case 'google':
+      return { googleId: id };
+    case 'steam':
+      return { steamId: id };
+    case 'discord':
+      return { discordId: id };
+  }
+}
+
 export interface AuthServiceDeps {
   db: Db;
   mailer: Mailer;
-  /** Null when Google sign-in isn't configured. */
+  /** Each provider is null when it isn't configured. */
   google?: GoogleVerifier | null;
+  steam?: SteamVerifier | null;
+  discord?: DiscordExchanger | null;
   now?: () => Date;
 }
 
-export function createAuthService({ db, mailer, google = null, now = () => new Date() }: AuthServiceDeps) {
+export function createAuthService({
+  db,
+  mailer,
+  google = null,
+  steam = null,
+  discord = null,
+  now = () => new Date(),
+}: AuthServiceDeps) {
   async function startSession(user: User): Promise<AuthSession> {
     const token = newSessionToken();
     const expiresAt = new Date(now().getTime() + SESSION_TTL_MS);
@@ -101,13 +146,119 @@ export function createAuthService({ db, mailer, google = null, now = () => new D
     return { verificationRequired: true, email };
   }
 
-  /** Fills in profile fields from Google without overwriting anything the user already has. */
-  function profileUpdates(user: User | null, profile: GoogleProfile) {
+  /** Fills in profile fields from a provider without overwriting anything the user already has. */
+  function profileUpdates(user: User | null, identity: ExternalIdentity) {
     return {
-      firstName: user?.firstName ?? profile.firstName,
-      lastName: user?.lastName ?? profile.lastName,
-      avatarUrl: user?.avatarUrl ?? profile.avatarUrl,
+      firstName: user?.firstName ?? identity.firstName ?? null,
+      lastName: user?.lastName ?? identity.lastName ?? null,
+      displayName: user?.displayName ?? identity.displayName ?? null,
+      avatarUrl: user?.avatarUrl ?? identity.avatarUrl ?? null,
     };
+  }
+
+  /** Checks the provider's proof (token, signed response or code) and returns who it identifies. */
+  async function identify(provider: OAuthProvider, body: Record<string, unknown>): Promise<ExternalIdentity> {
+    const notEnabled = () => notConfigured(`${PROVIDERS[provider].name} sign-in is not configured on the server`);
+    switch (provider) {
+      case 'google': {
+        if (!google) throw notEnabled();
+        const { idToken } = body;
+        if (typeof idToken !== 'string' || idToken.length === 0 || idToken.length > 4096) {
+          throw badRequest('idToken is required');
+        }
+        const profile = await google(idToken);
+        // Only trust the email for linking if Google has verified it.
+        if (!profile.emailVerified) {
+          throw new HttpError(403, 'google_email_unverified', 'Your Google account’s email isn’t verified.');
+        }
+        return { provider, id: profile.googleId, ...profile };
+      }
+      case 'steam': {
+        if (!steam) throw notEnabled();
+        const profile = await steam(body.params);
+        return { provider, id: profile.steamId, email: null, ...profile };
+      }
+      case 'discord': {
+        if (!discord) throw notEnabled();
+        const profile = await discord(body.code, body.redirectUri);
+        return { provider, id: profile.discordId, ...profile };
+      }
+    }
+  }
+
+  /**
+   * Returning users are matched by provider account id. Otherwise a verified email links to
+   * (or creates) the account with that email, and a provider without one creates a new account.
+   */
+  async function signInWithIdentity(identity: ExternalIdentity): Promise<AuthSession> {
+    const { name, field } = PROVIDERS[identity.provider];
+    const linked = await db.user.findUnique({ where: byProviderId(identity.provider, identity.id) });
+    if (linked) {
+      return startSession(await db.user.update({ where: { id: linked.id }, data: profileUpdates(linked, identity) }));
+    }
+
+    const byEmail = identity.email ? await db.user.findUnique({ where: { email: identity.email } }) : null;
+    if (byEmail?.[field]) {
+      throw new HttpError(409, `${identity.provider}_conflict`, `This email is already linked to a different ${name} account.`);
+    }
+    if (byEmail) {
+      const updated = await db.user.update({
+        where: { id: byEmail.id },
+        data: {
+          [field]: identity.id,
+          ...profileUpdates(byEmail, identity),
+          // Same takeover protection as email codes: an unverified password came from someone
+          // who never proved they own the inbox.
+          ...(byEmail.emailVerifiedAt ? {} : { emailVerifiedAt: now(), passwordHash: null }),
+        },
+      });
+      return startSession(updated);
+    }
+
+    const created = await db.user.create({
+      data: {
+        [field]: identity.id,
+        email: identity.email,
+        emailVerifiedAt: identity.email ? now() : null,
+        ...profileUpdates(null, identity),
+      },
+    });
+    return startSession(created);
+  }
+
+  /** Adds a provider to the signed-in user's account, so either can be used to sign in. */
+  async function linkIdentity(user: User, identity: ExternalIdentity): Promise<AuthUser> {
+    const { name, field } = PROVIDERS[identity.provider];
+    if (user[field] === identity.id) return toAuthUser(user);
+    if (user[field]) {
+      throw new HttpError(409, 'already_linked', `Your account is already linked to a different ${name} account.`);
+    }
+    const owner = await db.user.findUnique({ where: byProviderId(identity.provider, identity.id) });
+    if (owner) {
+      throw new HttpError(409, 'linked_elsewhere', `That ${name} account is already linked to another Steamlo account.`);
+    }
+
+    // A Steam-only account can pick up a verified email from Google or Discord, if it's free.
+    const adoptEmail =
+      !user.email && identity.email && !(await db.user.findUnique({ where: { email: identity.email } }));
+
+    try {
+      const updated = await db.user.update({
+        where: { id: user.id },
+        data: {
+          [field]: identity.id,
+          ...profileUpdates(user, identity),
+          ...(adoptEmail ? { email: identity.email, emailVerifiedAt: now() } : {}),
+        },
+      });
+      return toAuthUser(updated);
+    } catch (err) {
+      // Lost a race with someone else linking the same account or email.
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        throw new HttpError(409, 'linked_elsewhere', `That ${name} account is already linked to another Steamlo account.`);
+      }
+      throw err;
+    }
   }
 
   return {
@@ -215,50 +366,14 @@ export function createAuthService({ db, mailer, google = null, now = () => new D
       return startSession(user);
     },
 
-    /**
-     * Signs in with a Google ID token. Returning users are matched by Google account id;
-     * otherwise a verified Google email links to (or creates) the account with that email.
-     */
-    async signInWithGoogle(idTokenInput: unknown): Promise<AuthSession> {
-      if (!google) throw notConfigured('Google sign-in is not configured on the server');
-      if (typeof idTokenInput !== 'string' || idTokenInput.length === 0 || idTokenInput.length > 4096) {
-        throw badRequest('idToken is required');
-      }
-      const profile = await google(idTokenInput);
+    /** Signs in (or signs up) with Google, Steam or Discord. */
+    async signInWith(provider: OAuthProvider, body: Record<string, unknown>): Promise<AuthSession> {
+      return signInWithIdentity(await identify(provider, body));
+    },
 
-      const linked = await db.user.findUnique({ where: { googleId: profile.googleId } });
-      if (linked) {
-        const updated = await db.user.update({ where: { id: linked.id }, data: profileUpdates(linked, profile) });
-        return startSession(updated);
-      }
-
-      // Only trust the email for linking if Google has verified it.
-      if (!profile.emailVerified) {
-        throw new HttpError(403, 'google_email_unverified', 'Your Google account’s email isn’t verified.');
-      }
-
-      const byEmail = await db.user.findUnique({ where: { email: profile.email } });
-      if (byEmail?.googleId) {
-        throw new HttpError(409, 'google_conflict', 'This email is already linked to a different Google account.');
-      }
-      if (byEmail) {
-        const updated = await db.user.update({
-          where: { id: byEmail.id },
-          data: {
-            googleId: profile.googleId,
-            ...profileUpdates(byEmail, profile),
-            // Same takeover protection as email codes: an unverified password came from someone
-            // who never proved they own the inbox.
-            ...(byEmail.emailVerifiedAt ? {} : { emailVerifiedAt: now(), passwordHash: null }),
-          },
-        });
-        return startSession(updated);
-      }
-
-      const created = await db.user.create({
-        data: { email: profile.email, googleId: profile.googleId, emailVerifiedAt: now(), ...profileUpdates(null, profile) },
-      });
-      return startSession(created);
+    /** Links Google, Steam or Discord to the signed-in account. */
+    async linkProvider(user: User, provider: OAuthProvider, body: Record<string, unknown>): Promise<AuthUser> {
+      return linkIdentity(user, await identify(provider, body));
     },
 
     /** Resolves a bearer token to its session and user, or null if invalid or expired. */
@@ -285,6 +400,8 @@ export function createAuthService({ db, mailer, google = null, now = () => new D
      */
     async setPassword(user: User, sessionId: string, currentInput: unknown, newInput: unknown): Promise<AuthUser> {
       const newPassword = validatePassword(newInput);
+      // Passwords sign in with an email, so an account without one has no use for a password.
+      if (!user.email) throw badRequest('Link Google or Discord to add an email before setting a password.');
       if (user.passwordHash) {
         const current = typeof currentInput === 'string' ? currentInput : '';
         if (!(await verifyPassword(user.passwordHash, current))) {

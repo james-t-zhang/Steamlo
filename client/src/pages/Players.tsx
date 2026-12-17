@@ -1,7 +1,6 @@
 import type { OwnedGamesResponse, PlayerSummary } from '@steamlo/shared'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { AccountPanel } from '../components/AccountPanel'
 import { ErrorMessage, Spinner } from '../components/Status'
 import { api } from '../lib/api'
 import { useAsync } from '../lib/hooks'
@@ -17,7 +16,8 @@ async function loadProfile(input: string, signal: AbortSignal): Promise<ProfileD
   return { player, library }
 }
 
-export function Settings() {
+/** Look up any public Steam profile and browse its library. */
+export function Players() {
   // The looked-up profile lives in the URL (?profile=) so a reload keeps it.
   const [params, setParams] = useSearchParams()
   const submitted = params.get('profile')
@@ -26,9 +26,7 @@ export function Settings() {
 
   return (
     <section className="page">
-      <h1>Settings</h1>
-
-      <AccountPanel />
+      <h1>Players</h1>
 
       <div className="panel">
         <h2>Look up a Steam profile</h2>

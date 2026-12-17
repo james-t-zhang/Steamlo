@@ -1,9 +1,11 @@
-import type { AuthUser } from '@steamlo/shared'
+import type { AuthProviders, AuthUser } from '@steamlo/shared'
 import { useState, type FormEvent } from 'react'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/authContext'
 import { useAsync } from '../lib/hooks'
+import { startDiscord, startSteam } from '../lib/oauth'
 import { GoogleButton } from './GoogleButton'
+import { DiscordButton, SteamButton } from './ProviderButtons'
 import { Spinner } from './Status'
 
 const PASSWORD_MIN_LENGTH = 8
@@ -69,30 +71,17 @@ function SignIn() {
 
   if (pending) return <CodeEntry pending={pending} onBack={() => setPending(null)} />
 
-  const googleClientId = providers.status === 'success' ? providers.data.google?.clientId : undefined
+  const available = providers.status === 'success' ? providers.data : null
+  const hasAlternatives = Boolean(available?.google || available?.steam || available?.discord)
 
   return (
     <>
-      {googleClientId && (
-        <>
-          <GoogleButton
-            clientId={googleClientId}
-            onCredential={(idToken) => void google.run(async () => startSession(await api.auth.google(idToken)))}
-          />
-          {google.pending && <Spinner label="Signing in with Google" />}
-          <FormError message={google.error} />
-          <div className="divider">
-            <span>or</span>
-          </div>
-        </>
-      )}
-
       <div className="tabs" role="tablist" aria-label="Sign-in method">
         <button type="button" role="tab" aria-selected={method === 'password'} onClick={() => setMethod('password')}>
-          Password
+          Email &amp; Password
         </button>
         <button type="button" role="tab" aria-selected={method === 'code'} onClick={() => setMethod('code')}>
-          Email me a code
+          One-Time Code
         </button>
       </div>
       {/* The email is shared, so switching tabs keeps what was typed. */}
@@ -100,6 +89,33 @@ function SignIn() {
         <PasswordForm email={email} onEmailChange={setEmail} onCodeSent={setPending} />
       ) : (
         <CodeRequestForm email={email} onEmailChange={setEmail} onCodeSent={setPending} />
+      )}
+
+      {available && hasAlternatives && (
+        <>
+          <div className="divider">
+            <span>or</span>
+          </div>
+          <div className="alt-logins">
+            {available.google && (
+              <GoogleButton
+                clientId={available.google.clientId}
+                onCredential={(idToken) =>
+                  void google.run(async () => startSession(await api.auth.signInWith('google', { idToken })))
+                }
+              />
+            )}
+            {available.steam && <SteamButton label="Continue with Steam" onClick={() => startSteam('signin')} />}
+            {available.discord && (
+              <DiscordButton
+                label="Continue with Discord"
+                onClick={() => startDiscord(available.discord!.clientId, 'signin')}
+              />
+            )}
+          </div>
+          {google.pending && <Spinner label="Signing in with Google" />}
+          <FormError message={google.error} />
+        </>
       )}
     </>
   )
@@ -151,6 +167,19 @@ function PasswordForm({ email, onEmailChange, onCodeSent }: FormProps) {
 
   return (
     <form className="form" onSubmit={submit}>
+      <p className="muted">
+        {creating ? 'Already have an account? ' : 'New to Steamlo? '}
+        <button
+          type="button"
+          className="link-button"
+          onClick={() => {
+            setCreating(!creating)
+            setError(null)
+          }}
+        >
+          {creating ? 'Sign in' : 'Create an account'}
+        </button>
+      </p>
       <EmailField email={email} onEmailChange={onEmailChange} />
       <div className="field">
         <label className="field">
@@ -177,19 +206,6 @@ function PasswordForm({ email, onEmailChange, onCodeSent }: FormProps) {
       <button type="submit" className="button" disabled={pending}>
         {pending ? 'Please wait…' : creating ? 'Create account' : 'Sign in'}
       </button>
-      <p className="muted">
-        {creating ? 'Already have an account? ' : 'New to Steamlo? '}
-        <button
-          type="button"
-          className="link-button"
-          onClick={() => {
-            setCreating(!creating)
-            setError(null)
-          }}
-        >
-          {creating ? 'Sign in' : 'Create an account'}
-        </button>
-      </p>
     </form>
   )
 }
@@ -289,7 +305,7 @@ function CodeEntry({ pending, onBack }: { pending: PendingCode; onBack: () => vo
 
 function SignedIn({ user }: { user: AuthUser }) {
   const { signOut } = useAuth()
-  const name = [user.firstName, user.lastName].filter(Boolean).join(' ')
+  const name = [user.firstName, user.lastName].filter(Boolean).join(' ') || user.displayName
 
   return (
     <>
@@ -300,19 +316,64 @@ function SignedIn({ user }: { user: AuthUser }) {
         <div>
           {name && <strong>{name}</strong>}
           <div className={name ? 'muted' : undefined}>
-            {user.email}
-            {user.emailVerified && <span className="badge">Verified</span>}
+            {user.email ?? 'No email on this account'}
+            {user.email && user.emailVerified && <span className="badge">Verified</span>}
           </div>
         </div>
       </div>
-      <p className="muted">
-        Sign-in methods: {[user.hasPassword && 'password', user.hasGoogle && 'Google', 'email code'].filter(Boolean).join(', ')}
-      </p>
-      <PasswordSettings user={user} />
+      <ConnectedAccounts user={user} />
+      {user.email && <PasswordSettings user={user} />}
       <button type="button" className="button button-secondary" onClick={() => void signOut()}>
         Sign out
       </button>
     </>
+  )
+}
+
+/** Shows how the user can sign in, and lets them link providers they haven't yet. */
+function ConnectedAccounts({ user }: { user: AuthUser }) {
+  const { updateUser } = useAuth()
+  const providers = useAsync('providers', (signal) => api.auth.providers(signal))
+  const google = useAction()
+  const available: AuthProviders | null = providers.status === 'success' ? providers.data : null
+
+  const methods = [
+    user.hasPassword && 'Password',
+    user.email && 'One-time code',
+    user.hasGoogle && 'Google',
+    user.hasSteam && 'Steam',
+    user.hasDiscord && 'Discord',
+  ].filter(Boolean)
+
+  const canLinkGoogle = available?.google && !user.hasGoogle
+  const canLinkSteam = available?.steam && !user.hasSteam
+  const canLinkDiscord = available?.discord && !user.hasDiscord
+
+  return (
+    <div className="connected">
+      <p className="muted">Sign in with: {methods.join(', ')}</p>
+      {(canLinkGoogle || canLinkSteam || canLinkDiscord) && (
+        <>
+          <p className="muted">Connect another account:</p>
+          <div className="alt-logins">
+            {canLinkGoogle && (
+              <GoogleButton
+                clientId={available.google!.clientId}
+                onCredential={(idToken) =>
+                  void google.run(async () => updateUser(await api.auth.link('google', { idToken })))
+                }
+              />
+            )}
+            {canLinkSteam && <SteamButton label="Connect Steam" onClick={() => startSteam('link')} />}
+            {canLinkDiscord && (
+              <DiscordButton label="Connect Discord" onClick={() => startDiscord(available.discord!.clientId, 'link')} />
+            )}
+          </div>
+          {google.pending && <Spinner label="Connecting Google" />}
+          <FormError message={google.error} />
+        </>
+      )}
+    </div>
   )
 }
 

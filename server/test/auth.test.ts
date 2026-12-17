@@ -1,7 +1,9 @@
 import request from 'supertest';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
+import type { DiscordExchanger, DiscordProfile } from '../src/auth/discord';
 import type { GoogleProfile, GoogleVerifier } from '../src/auth/google';
+import type { SteamProfile, SteamVerifier } from '../src/auth/steam';
 import type { Email, Mailer } from '../src/auth/mailer';
 import { db } from '../src/db/prisma';
 import { HttpError } from '../src/lib/errors';
@@ -21,7 +23,29 @@ const fakeGoogle: GoogleVerifier = async (token) => {
   return profile;
 };
 
-const app = createApp({ db, mailer, authRateLimit: 1000, google: { clientId: 'test-client', verify: fakeGoogle } });
+// Same idea for Steam (keyed by a fake openid param) and Discord (keyed by the code).
+// Real verification is covered in steam.test.ts and discord.test.ts.
+const steamProfiles = new Map<string, SteamProfile>();
+const fakeSteam: SteamVerifier = async (params) => {
+  const profile = steamProfiles.get((params as Record<string, string>)['openid.fake'] ?? '');
+  if (!profile) throw new HttpError(401, 'invalid_steam_login', 'Steam sign-in failed. Please try again.');
+  return profile;
+};
+const discordProfiles = new Map<string, DiscordProfile>();
+const fakeDiscord: DiscordExchanger = async (code) => {
+  const profile = discordProfiles.get(String(code));
+  if (!profile) throw new HttpError(401, 'invalid_discord_login', 'Discord sign-in failed. Please try again.');
+  return profile;
+};
+
+const app = createApp({
+  db,
+  mailer,
+  authRateLimit: 1000,
+  google: { clientId: 'test-client', verify: fakeGoogle },
+  steam: fakeSteam,
+  discord: { clientId: 'discord-client', exchange: fakeDiscord },
+});
 
 const EMAIL = 'Player@Example.com';
 const NORMALIZED = 'player@example.com';
@@ -47,6 +71,27 @@ async function createVerifiedAccount(email = EMAIL, password = PASSWORD) {
   return res.body as { token: string; user: Record<string, unknown> };
 }
 
+const steamSignIn = (key: string) => request(app).post('/api/auth/steam').send({ params: { 'openid.fake': key } });
+const discordSignIn = (code: string) =>
+  request(app).post('/api/auth/discord').send({ code, redirectUri: 'http://localhost:5173/auth/callback/discord' });
+const link = (token: string, provider: string, body: object) =>
+  request(app).post(`/api/auth/${provider}/link`).set('Authorization', `Bearer ${token}`).send(body);
+
+const STEAM_ID = '76561197960287930';
+const steamProfile = (overrides: Partial<SteamProfile> = {}): SteamProfile => ({
+  steamId: STEAM_ID,
+  displayName: 'Gabe',
+  avatarUrl: 'https://avatars.example.test/gabe.jpg',
+  ...overrides,
+});
+const discordProfile = (overrides: Partial<DiscordProfile> = {}): DiscordProfile => ({
+  discordId: '80351110224678912',
+  email: NORMALIZED,
+  displayName: 'Nelly',
+  avatarUrl: 'https://cdn.example.test/nelly.png',
+  ...overrides,
+});
+
 function googleProfile(overrides: Partial<GoogleProfile> = {}): GoogleProfile {
   return {
     googleId: 'google-123',
@@ -63,6 +108,8 @@ describe.skipIf(!hasDb)('auth', () => {
   beforeEach(async () => {
     sent.length = 0;
     googleProfiles.clear();
+    steamProfiles.clear();
+    discordProfiles.clear();
     await db.$executeRawUnsafe('TRUNCATE "Session", "EmailCode", "User" CASCADE');
   });
   afterAll(() => db.$disconnect());
@@ -271,11 +318,13 @@ describe.skipIf(!hasDb)('auth', () => {
 
     it('advertises the client ID so the client can show the button', async () => {
       const res = await request(app).get('/api/auth/providers');
-      expect(res.body).toEqual({ google: { clientId: 'test-client' } });
+      expect(res.body).toEqual({ google: { clientId: 'test-client' }, steam: true, discord: { clientId: 'discord-client' } });
 
-      const disabled = createApp({ db, mailer, google: null });
-      expect((await request(disabled).get('/api/auth/providers')).body).toEqual({ google: null });
+      const disabled = createApp({ db, mailer, google: null, steam: null, discord: null });
+      expect((await request(disabled).get('/api/auth/providers')).body).toEqual({ google: null, steam: false, discord: null });
       expect((await request(disabled).post('/api/auth/google').send({ idToken: 'x' })).status).toBe(503);
+      expect((await request(disabled).post('/api/auth/steam').send({ params: {} })).status).toBe(503);
+      expect((await request(disabled).post('/api/auth/discord').send({ code: 'x' })).status).toBe(503);
     });
 
     it('creates a verified account with name and picture, and no password', async () => {
@@ -331,6 +380,127 @@ describe.skipIf(!hasDb)('auth', () => {
       expect(res.status).toBe(401);
       expect(res.body.error.code).toBe('invalid_google_token');
       expect((await request(app).post('/api/auth/google').send({})).status).toBe(400);
+    });
+  });
+
+  describe('Steam sign-in', () => {
+    it('creates an account with no email, keyed by SteamID', async () => {
+      steamProfiles.set('gabe', steamProfile());
+      const res = await steamSignIn('gabe');
+      expect(res.status).toBe(200);
+      expect(res.body.user).toMatchObject({
+        email: null,
+        emailVerified: false,
+        displayName: 'Gabe',
+        hasSteam: true,
+        steamId: STEAM_ID,
+        hasPassword: false,
+      });
+      expect(await db.user.count()).toBe(1);
+    });
+
+    it('recognizes the returning Steam user', async () => {
+      steamProfiles.set('gabe', steamProfile());
+      const first = await steamSignIn('gabe');
+      const second = await steamSignIn('gabe');
+      expect(second.body.user.id).toBe(first.body.user.id);
+      expect(await db.user.count()).toBe(1);
+    });
+
+    it('rejects responses the verifier refuses', async () => {
+      const res = await steamSignIn('forged');
+      expect(res.status).toBe(401);
+      expect(res.body.error.code).toBe('invalid_steam_login');
+    });
+
+    it('cannot set a password without an email', async () => {
+      steamProfiles.set('gabe', steamProfile());
+      const { token } = (await steamSignIn('gabe')).body;
+      const res = await request(app)
+        .put('/api/auth/password')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ newPassword: 'a long enough password' });
+      expect(res.status).toBe(400);
+    });
+  });
+
+  describe('Discord sign-in', () => {
+    it('links to the existing account with the same verified email', async () => {
+      const account = await createVerifiedAccount();
+      discordProfiles.set('code-1', discordProfile());
+      const res = await discordSignIn('code-1');
+      expect(res.status).toBe(200);
+      expect(res.body.user).toMatchObject({ id: account.user.id, hasDiscord: true, hasPassword: true, displayName: 'Nelly' });
+    });
+
+    it('creates a separate account when Discord has not verified the email', async () => {
+      await createVerifiedAccount();
+      discordProfiles.set('code-1', discordProfile({ email: null }));
+      const res = await discordSignIn('code-1');
+      expect(res.body.user).toMatchObject({ email: null, hasDiscord: true, hasPassword: false });
+      expect(await db.user.count()).toBe(2);
+    });
+
+    it('creates a verified account from a verified Discord email', async () => {
+      discordProfiles.set('code-1', discordProfile());
+      const res = await discordSignIn('code-1');
+      expect(res.body.user).toMatchObject({ email: NORMALIZED, emailVerified: true, hasDiscord: true });
+    });
+  });
+
+  describe('linking providers', () => {
+    it('links Steam to a signed-in account, then Steam signs in to it', async () => {
+      const account = await createVerifiedAccount();
+      steamProfiles.set('gabe', steamProfile());
+      const linked = await link(account.token, 'steam', { params: { 'openid.fake': 'gabe' } });
+      expect(linked.status).toBe(200);
+      expect(linked.body).toMatchObject({ id: account.user.id, hasSteam: true, steamId: STEAM_ID, email: NORMALIZED });
+
+      const res = await steamSignIn('gabe');
+      expect(res.body.user.id).toBe(account.user.id);
+    });
+
+    it('a Steam-only account picks up a verified email from Google', async () => {
+      steamProfiles.set('gabe', steamProfile());
+      const { token, user } = (await steamSignIn('gabe')).body;
+      googleProfiles.set('tok', googleProfile());
+      const linked = await link(token, 'google', { idToken: 'tok' });
+      expect(linked.body).toMatchObject({ id: user.id, email: NORMALIZED, emailVerified: true, hasGoogle: true, hasSteam: true });
+    });
+
+    it('does not take an email that belongs to another account', async () => {
+      await createVerifiedAccount();
+      steamProfiles.set('gabe', steamProfile());
+      const { token } = (await steamSignIn('gabe')).body;
+      discordProfiles.set('code-1', discordProfile());
+      const linked = await link(token, 'discord', { code: 'code-1', redirectUri: 'http://localhost:5173/auth/callback/discord' });
+      expect(linked.status).toBe(200);
+      expect(linked.body).toMatchObject({ email: null, hasDiscord: true });
+    });
+
+    it('refuses a provider account already linked to someone else', async () => {
+      steamProfiles.set('gabe', steamProfile());
+      await steamSignIn('gabe');
+      const other = await createVerifiedAccount();
+      const res = await link(other.token, 'steam', { params: { 'openid.fake': 'gabe' } });
+      expect(res.status).toBe(409);
+      expect(res.body.error.code).toBe('linked_elsewhere');
+    });
+
+    it('refuses to replace an already linked provider account', async () => {
+      const account = await createVerifiedAccount();
+      steamProfiles.set('a', steamProfile());
+      steamProfiles.set('b', steamProfile({ steamId: '76561197960287931' }));
+      expect((await link(account.token, 'steam', { params: { 'openid.fake': 'a' } })).status).toBe(200);
+      const res = await link(account.token, 'steam', { params: { 'openid.fake': 'b' } });
+      expect(res.status).toBe(409);
+      expect(res.body.error.code).toBe('already_linked');
+    });
+
+    it('requires a signed-in user', async () => {
+      steamProfiles.set('gabe', steamProfile());
+      const res = await request(app).post('/api/auth/steam/link').send({ params: { 'openid.fake': 'gabe' } });
+      expect(res.status).toBe(401);
     });
   });
 

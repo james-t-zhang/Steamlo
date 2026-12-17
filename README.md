@@ -6,9 +6,10 @@ Built as a responsive web app (desktop and mobile) designed to be wrapped as a n
 
 ## Features
 
+- **Trending games**: the home page shows Steam's weekly most-played games, with rank movement since last week and peak player counts.
 - **Steam game lookup**: search the Steam store and view price, Steam review rating, genres, screenshots and more.
-- **Accounts**: three ways in. Email and password (confirmed with an emailed code), a passwordless 6-digit email code, or Continue with Google.
-- **Steam profile lookup**: view any public Steam profile and its game library.
+- **Accounts**: several ways in. Email and password (confirmed with an emailed code), a passwordless 6-digit email code, or continue with Google, Steam or Discord. Providers can be linked to one account from the Account page.
+- **Players**: look up any public Steam profile and its game library.
 - [WIP] **Game ranking**: rank your games with comparisons; scores are derived from rank position.
 
 ## Roadmap
@@ -18,9 +19,10 @@ Built as a responsive web app (desktop and mobile) designed to be wrapped as a n
 - [x] Game search page and game detail page
 - [ ] BST ranking algorithm
 - [x] Database (Prisma + PostgreSQL)
-- [x] Accounts: email + password with email verification, passwordless email codes, Google sign-in, settings page
+- [x] Accounts: email + password with email verification, passwordless email codes, Google, Steam and Discord sign-in with account linking, Account page
 - [ ] Rankings page with comparison flow
-- [ ] Link a Steam account (OpenID) to import your library
+- [ ] Import your library from the linked Steam account
+- [ ] Recommendations: games loved by players with similar rankings, with Steam's "More like this" as a fallback
 - [ ] Deployment
 - [ ] iOS and Android builds (Capacitor)
 
@@ -31,10 +33,10 @@ Built as a responsive web app (desktop and mobile) designed to be wrapped as a n
 | Client | React 19, Vite, React Router, TypeScript |
 | Server | Node.js, Express 5, TypeScript (tsx in dev, esbuild for builds) |
 | Database | PostgreSQL, Prisma 7 |
-| Auth | Argon2id password hashing, server-side sessions, email codes via Nodemailer + Resend, Google Identity Services (OpenID Connect, verified with `jose`) |
+| Auth | Argon2id password hashing, server-side sessions, email codes via Nodemailer + Resend, Google Identity Services (OpenID Connect, verified with `jose`), Steam OpenID 2.0, Discord OAuth2 |
 | Shared | `@steamlo/shared`: API types used by both client and server |
 | Testing | Vitest, Supertest, Testing Library |
-| Planned | Steam OpenID, Capacitor |
+| Planned | Capacitor |
 
 ```
 steamlo/
@@ -55,6 +57,9 @@ The client never calls Steam directly. The server keeps the API key secret, cach
 - **No account enumeration**: a wrong password and an unknown email get the same error and take the same time, and requesting a code looks the same whether or not the account exists.
 - **Rate limiting** caps sign-in, sign-up and code requests per IP.
 - **Google sign-in asks only for `openid email profile`** (name, email, picture), with no access to Gmail, Drive or anything else. The server verifies the ID token's signature against Google's public keys and checks its issuer, audience and expiry. Returning users are matched by Google account ID; a Google-verified email links to an existing account instead of creating a duplicate.
+- **Steam sign-in shares only a SteamID**: no email or password. The server confirms each response directly with Steam, and only accepts responses addressed to Steamlo's own callback page, so a Steam login made for another site can't be replayed here. Stale (over 5 minutes) and reused responses are rejected.
+- **Discord sign-in asks only for `identify email`**: no servers, friends or messages. The client secret stays on the server, the access token is read once and then revoked, and an email is only used for linking if Discord has verified it.
+- **Login CSRF protection**: Steam and Discord redirects carry a random `state` saved in the tab before leaving, so a sign-in response planted from elsewhere is ignored.
 - **Account takeover protection**: if someone signs up with an email they don't own, the account stays unverified. When the real owner later signs in with an email code or Google, the unverified password is discarded.
 
 ## Getting Started
@@ -83,7 +88,7 @@ npm run dev
 
 This starts the API on <http://localhost:3000> and the client on <http://localhost:5173>. In development, Vite proxies `/api` requests to the server.
 
-Without `SMTP_URL`, sign-in codes are printed in the server terminal instead of being emailed. Without `GOOGLE_CLIENT_ID`, the Google button is hidden.
+Without `SMTP_URL`, sign-in codes are printed in the server terminal instead of being emailed. Without `GOOGLE_CLIENT_ID` or `DISCORD_CLIENT_ID`/`DISCORD_CLIENT_SECRET`, that button is hidden. Steam sign-in needs no setup.
 
 Other scripts (run from the repo root):
 
@@ -104,6 +109,7 @@ All errors use the shape `{ "error": { "code": string, "message": string } }`.
 | --- | --- | --- |
 | GET | `/api/health` | Server status and whether a Steam API key is configured |
 | GET | `/api/games/search?q=<name>&cc=<country>` | Search the Steam store. `cc` is optional (default `us`) and sets the currency. |
+| GET | `/api/games/trending?cc=<country>` | Steam's weekly most-played games (official chart), games only, with rank change and peak players. Cached for an hour. |
 | GET | `/api/games/:appId?cc=<country>` | Store details for one app |
 | GET | `/api/players/:steamId` | Public profile summary. Requires `STEAM_API_KEY`. |
 | GET | `/api/players/resolve?q=<id, profile URL or name>` | Resolve a Steam profile to its SteamID64. Requires `STEAM_API_KEY`. |
@@ -113,17 +119,20 @@ All errors use the shape `{ "error": { "code": string, "message": string } }`.
 
 | Method | Path | Body | Description |
 | --- | --- | --- | --- |
-| GET | `/api/auth/providers` | | Which sign-in methods are configured (Google client ID) |
+| GET | `/api/auth/providers` | | Which third-party sign-in methods are configured |
 | POST | `/api/auth/signup` | `{ email, password }` | Create an account; `202` and emails a verification code |
 | POST | `/api/auth/signin` | `{ email, password }` | Sign in with a password; `202` with a new code if the email isn't verified yet |
 | POST | `/api/auth/google` | `{ idToken }` | Sign in with a Google ID token |
+| POST | `/api/auth/steam` | `{ params }` | Sign in with the `openid.*` parameters Steam redirected back with |
+| POST | `/api/auth/discord` | `{ code, redirectUri }` | Sign in with a Discord authorization code |
 | POST | `/api/auth/code` | `{ email }` | Email a 6-digit sign-in code |
 | POST | `/api/auth/code/verify` | `{ email, code }` | Sign in with a code (creates the account if new, confirms a pending sign-up) |
 | GET 🔒 | `/api/auth/me` | | The signed-in user |
+| POST 🔒 | `/api/auth/{google,steam,discord}/link` | same as sign-in | Link that provider to the signed-in account |
 | PUT 🔒 | `/api/auth/password` | `{ newPassword, currentPassword? }` | Add or change the password |
 | POST 🔒 | `/api/auth/signout` | | End this session |
 
-Status codes: `400` invalid input, `401` not signed in or wrong credentials, `404` unknown app or user, `409` email already registered, `429` rate limited, `502` Steam unavailable, `503` API key not configured.
+Status codes: `400` invalid input, `401` not signed in or wrong credentials, `404` unknown app or user, `409` email already registered or provider account already linked, `429` rate limited, `502` Steam unavailable, `503` API key not configured.
 
 ## License
 

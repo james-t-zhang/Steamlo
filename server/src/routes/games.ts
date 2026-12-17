@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { badRequest } from '../lib/errors';
+import { getTrending } from '../steam/charts';
 import { getGameDetails, searchGames } from '../steam/store';
 
 const MAX_QUERY_LENGTH = 100;
@@ -25,6 +26,11 @@ gamesRouter.get('/search', async (req, res) => {
     throw badRequest(`q must be at most ${MAX_QUERY_LENGTH} characters`);
   }
   res.json(await searchGames(q, parseCountry(req.query.cc)));
+});
+
+// GET /api/games/trending?cc=us -> Steam's weekly most-played chart, games only
+gamesRouter.get('/trending', async (req, res) => {
+  res.json(await getTrending(parseCountry(req.query.cc)));
 });
 
 // GET /api/games/1145360?cc=us

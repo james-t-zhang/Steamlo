@@ -40,7 +40,7 @@ function serviceUrl(path: string, input: object): URL {
   return url;
 }
 
-function assetUrl(item: RawStoreItem, file: string | undefined): string {
+export function assetUrl(item: RawStoreItem, file: string | undefined): string {
   const format = item.assets?.asset_url_format;
   return format && file ? ASSET_BASE + format.replace('${FILENAME}', file) : '';
 }
@@ -86,6 +86,26 @@ export async function searchStore(term: string, cc: string): Promise<GameSearchR
   return (raw.response?.store_items ?? [])
     .map(mapStoreSearchItem)
     .filter((r): r is GameSearchResult => r !== null);
+}
+
+/** Store listings for many apps in one request, keyed by app id. Unknown or region-locked apps are absent. */
+export async function getStoreItems(appIds: number[], cc: string): Promise<Map<number, RawStoreItem>> {
+  const url = serviceUrl('IStoreBrowseService/GetItems/v1/', {
+    ids: appIds.map((appid) => ({ appid })),
+    context: context(cc),
+    data_request: {
+      include_assets: true,
+      include_platforms: true,
+      include_reviews: true,
+      include_all_purchase_options: true,
+    },
+  });
+  const raw = await getJson<StoreItemsResponse>(url);
+  const items = new Map<number, RawStoreItem>();
+  for (const item of raw.response?.store_items ?? []) {
+    if (typeof item.id === 'number') items.set(item.id, item);
+  }
+  return items;
 }
 
 /** Steam user review summary for one app, or null if it has none. */

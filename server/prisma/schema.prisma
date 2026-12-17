@@ -9,16 +9,22 @@ datasource db {
 
 model User {
   id              String    @id @default(cuid())
-  /// Stored trimmed and lowercased.
-  email           String    @unique
-  /// Argon2id hash in PHC string format. Null for accounts that sign in only with email codes or Google.
+  /// Stored trimmed and lowercased. Null for accounts created through Steam, which shares no email.
+  email           String?   @unique
+  /// Argon2id hash in PHC string format. Null for accounts that sign in only with codes or a provider.
   passwordHash    String?
   emailVerifiedAt DateTime?
   firstName       String?
   lastName        String?
+  /// Steam persona or Discord display name.
+  displayName     String?
   avatarUrl       String?
   /// Google's stable account id (the ID token's `sub` claim), once linked.
   googleId        String?   @unique
+  /// SteamID64 from Steam OpenID, once linked.
+  steamId         String?   @unique
+  /// Discord user id (snowflake), once linked.
+  discordId       String?   @unique
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 

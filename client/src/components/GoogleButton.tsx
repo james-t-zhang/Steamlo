@@ -20,6 +20,7 @@ interface GoogleAccountsId {
       size?: 'large' | 'medium' | 'small'
       text?: 'signin_with' | 'signup_with' | 'continue_with' | 'signin'
       shape?: 'rectangular' | 'pill' | 'circle' | 'square'
+      logo_alignment?: 'left' | 'center'
       width?: number
     },
   ): void
@@ -61,7 +62,9 @@ interface Props {
  * basic `openid email profile` scopes here; the server verifies the returned ID token.
  */
 export function GoogleButton({ clientId, onCredential }: Props) {
-  const containerRef = useRef<HTMLDivElement>(null)
+  const wrapperRef = useRef<HTMLDivElement>(null)
+  const darkRef = useRef<HTMLDivElement>(null)
+  const lightRef = useRef<HTMLDivElement>(null)
   const callbackRef = useRef(onCredential)
   const [error, setError] = useState<string | null>(null)
 
@@ -69,26 +72,36 @@ export function GoogleButton({ clientId, onCredential }: Props) {
     callbackRef.current = onCredential
   })
 
+  // Google offers only fixed themes, so both variants are rendered once and CSS shows the
+  // one matching the site theme. Re-rendering on toggle would flash an empty, resizing slot.
   useEffect(() => {
     let cancelled = false
     loadGoogleScript().then(
       () => {
-        const container = containerRef.current
         const gsi = window.google?.accounts.id
-        if (cancelled || !container || !gsi) return
+        const [wrapper, dark, light] = [wrapperRef.current, darkRef.current, lightRef.current]
+        if (cancelled || !gsi || !wrapper || !dark || !light) return
         gsi.initialize({
           client_id: clientId,
           callback: (response) => callbackRef.current(response.credential),
           ux_mode: 'popup',
         })
-        gsi.renderButton(container, {
-          type: 'standard',
-          theme: 'filled_black',
-          size: 'large',
-          text: 'continue_with',
-          shape: 'pill',
-          width: Math.min(400, container.clientWidth || 320),
-        })
+        const width = Math.min(400, wrapper.clientWidth || 320)
+        const variants = [
+          [dark, 'filled_black'],
+          [light, 'outline'],
+        ] as const
+        for (const [container, theme] of variants) {
+          container.replaceChildren()
+          gsi.renderButton(container, {
+            type: 'standard',
+            theme,
+            size: 'large',
+            text: 'continue_with',
+            shape: 'rectangular',
+            width,
+          })
+        }
       },
       (err: Error) => !cancelled && setError(err.message),
     )
@@ -98,8 +111,11 @@ export function GoogleButton({ clientId, onCredential }: Props) {
   }, [clientId])
 
   return (
-    <div>
-      <div ref={containerRef} className="google-button" />
+    <div ref={wrapperRef}>
+      <div className="google-button-stack">
+        <div ref={darkRef} className="google-button google-button-dark" />
+        <div ref={lightRef} className="google-button google-button-light" />
+      </div>
       {error && <p className="form-error">{error}</p>}
     </div>
   )

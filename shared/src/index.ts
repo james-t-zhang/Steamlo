@@ -30,6 +30,23 @@ export interface GameSearchResponse {
   results: GameSearchResult[];
 }
 
+/** A game on Steam's weekly most-played chart. */
+export interface TrendingGame extends GameSearchResult {
+  /** Position among games on the chart (apps like Wallpaper Engine are left out). */
+  rank: number;
+  /** Places climbed since last week on Steam's chart (negative means it fell). Null if new this week. */
+  rankChange: number | null;
+  /** Most players in game at once during the week. */
+  peakPlayers: number;
+  headerImageUrl: string;
+}
+
+export interface TrendingResponse {
+  /** When Steam last updated the chart (ISO 8601). */
+  updatedAt: string;
+  games: TrendingGame[];
+}
+
 export interface Screenshot {
   thumbnailUrl: string;
   fullUrl: string;
@@ -100,15 +117,25 @@ export interface OwnedGamesResponse {
 
 // ---------- Accounts ----------
 
+/** Third-party sign-in providers. */
+export type OAuthProvider = 'google' | 'steam' | 'discord';
+
 export interface AuthUser {
   id: string;
-  email: string;
+  /** Null for accounts created through Steam, which shares no email. */
+  email: string | null;
   firstName: string | null;
   lastName: string | null;
+  /** Steam persona or Discord display name. */
+  displayName: string | null;
   avatarUrl: string | null;
-  /** False for accounts that sign in only with email codes or Google. */
+  /** False for accounts that sign in only with email codes or a provider. */
   hasPassword: boolean;
   hasGoogle: boolean;
+  hasSteam: boolean;
+  hasDiscord: boolean;
+  /** The linked Steam account (SteamID64), used to load the user's library. */
+  steamId: string | null;
   emailVerified: boolean;
   createdAt: string;
 }
@@ -116,6 +143,9 @@ export interface AuthUser {
 /** Which sign-in methods the server has configured. */
 export interface AuthProviders {
   google: { clientId: string } | null;
+  /** Steam OpenID needs no client registration, so it is always available. */
+  steam: boolean;
+  discord: { clientId: string } | null;
 }
 
 /**
@@ -130,6 +160,25 @@ export interface VerificationRequired {
 export interface GoogleSignInRequest {
   /** The ID token (JWT credential) from Google's Sign in with Google button. */
   idToken: string;
+}
+
+export interface SteamSignInRequest {
+  /** The openid.* query parameters Steam appended to the return URL. */
+  params: Record<string, string>;
+}
+
+export interface DiscordSignInRequest {
+  /** The authorization code Discord appended to the redirect URI. */
+  code: string;
+  /** Must match the redirect_uri sent to Discord's authorize page. */
+  redirectUri: string;
+}
+
+/** Body of POST /api/auth/:provider and /api/auth/:provider/link. */
+export interface OAuthRequestBodies {
+  google: GoogleSignInRequest;
+  steam: SteamSignInRequest;
+  discord: DiscordSignInRequest;
 }
 
 /** Returned by every successful sign-in. Send the token as `Authorization: Bearer <token>`. */

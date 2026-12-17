@@ -12,6 +12,11 @@
   --sale: #4c6b22;
   --sale-text: #beee11;
   --danger: #f2777a;
+  --topbar-bg: rgb(15 20 27 / 0.92);
+  --rank-up: #5ccf6a;
+  --review-positive: #66c0f4;
+  --review-mixed: #b9a074;
+  --review-negative: #c35c2c;
   --radius: 10px;
   --tabbar-height: 60px;
   --safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -23,6 +28,27 @@
   background: var(--bg);
   -webkit-font-smoothing: antialiased;
   -webkit-text-size-adjust: 100%;
+}
+
+:root[data-theme='light'] {
+  --bg: #f4f6f9;
+  --surface: #ffffff;
+  --surface-hover: #e9eef4;
+  --border: #d5dde6;
+  --text: #16202b;
+  --muted: #5b6b7c;
+  --accent: #1a7fc1;
+  --accent-text: #ffffff;
+  --sale: #d8efb0;
+  --sale-text: #3d6b0c;
+  --danger: #c4383c;
+  --topbar-bg: rgb(244 246 249 / 0.92);
+  --rank-up: #1f8a3a;
+  --review-positive: #1a7fc1;
+  --review-mixed: #8a6d2f;
+  --review-negative: #b04a1c;
+
+  color-scheme: light;
 }
 
 *,
@@ -69,7 +95,7 @@ button {
   display: flex;
   align-items: center;
   padding: calc(env(safe-area-inset-top, 0px) + 0.75rem) 1rem 0.75rem;
-  background: rgb(15 20 27 / 0.92);
+  background: var(--topbar-bg);
   backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--border);
 }
@@ -112,6 +138,38 @@ button {
 
 .nav-link.active {
   color: var(--accent);
+}
+
+/* One highlight shared by all tabs. Layout.tsx sizes and moves it onto the active tab, so
+   switching tabs slides it across, with an iOS-style ease (fast start, soft settle). */
+.nav-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  border-radius: var(--radius);
+  background: var(--surface-hover);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.nav-indicator-animate {
+  transition:
+    transform 0.4s cubic-bezier(0.32, 0.72, 0, 1),
+    width 0.4s cubic-bezier(0.32, 0.72, 0, 1),
+    height 0.4s cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 0.2s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-indicator-animate {
+    transition: opacity 0.2s ease;
+  }
+}
+
+.nav-link {
+  position: relative;
+  z-index: 1;
 }
 
 .nav-icon {
@@ -193,15 +251,15 @@ button {
 }
 
 .review-positive {
-  color: #66c0f4;
+  color: var(--review-positive);
 }
 
 .review-mixed {
-  color: #b9a074;
+  color: var(--review-mixed);
 }
 
 .review-negative {
-  color: #c35c2c;
+  color: var(--review-negative);
 }
 
 /* ---------- Status ---------- */
@@ -306,6 +364,144 @@ button {
 .result-meta {
   font-size: 0.875rem;
   color: var(--muted);
+}
+
+/* Large wordmark centered above the home page search. */
+.hero-logo {
+  margin: 0.5rem 0 1.25rem;
+  text-align: center;
+  font-size: 2.75rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+.hero-logo span {
+  color: var(--accent);
+}
+
+@media (min-width: 768px) {
+  .hero-logo {
+    margin: 1rem 0 2rem;
+    font-size: 4rem;
+  }
+}
+
+/* ---------- Trending ---------- */
+
+.trending {
+  margin-top: 1.5rem;
+}
+
+.section-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.section-header h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.section-header .muted {
+  font-size: 0.875rem;
+}
+
+.trending-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 0.75rem;
+}
+
+.trending-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.trending-card:hover,
+.trending-card:focus-visible {
+  background: var(--surface-hover);
+}
+
+.trending-image {
+  position: relative;
+}
+
+.trending-image img {
+  width: 100%;
+  aspect-ratio: 460 / 215;
+  object-fit: cover;
+  background: var(--border);
+}
+
+.trending-rank {
+  position: absolute;
+  top: 0.5rem;
+  left: 0.5rem;
+  padding: 0.1rem 0.5rem;
+  border-radius: 6px;
+  background: rgb(0 0 0 / 0.75);
+  color: #fff;
+  font-weight: 800;
+  font-size: 0.875rem;
+}
+
+.trending-body {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.6rem 0.75rem 0.75rem;
+}
+
+.trending-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.rank-change {
+  flex-shrink: 0;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.rank-up {
+  color: var(--rank-up);
+}
+
+.rank-down {
+  color: var(--danger);
+}
+
+.rank-same {
+  color: var(--muted);
+}
+
+.rank-new {
+  padding: 0 0.35rem;
+  border-radius: 4px;
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.show-more {
+  display: flex;
+  margin: 1rem auto 0;
 }
 
 /* ---------- Game detail ---------- */
@@ -495,10 +691,133 @@ button {
   color: var(--text);
 }
 
+/* Google's button lives in a light-scheme iframe. If the page around it is dark, browsers
+   paint that iframe an opaque white box, so keep this container light to stay transparent. */
 .google-button {
   min-height: 44px;
   display: flex;
   justify-content: center;
+  color-scheme: light;
+}
+
+/* Both variants share one grid cell. The inactive one is invisible but still laid out:
+   rendered under display: none, Google measures it at zero width and misplaces its text. */
+.google-button-stack {
+  display: grid;
+}
+
+.google-button-stack > .google-button {
+  grid-area: 1 / 1;
+}
+
+:root[data-theme='light'] .google-button-dark,
+:root:not([data-theme='light']) .google-button-light {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* Google, Steam and Discord stacked, all the width of Google's button (max 400px). */
+.alt-logins {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.provider-button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  max-width: 400px;
+  height: 40px;
+  margin: 0 auto;
+  padding: 0 44px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0.25px;
+  cursor: pointer;
+}
+
+.provider-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.provider-steam {
+  background: #171a21;
+  border-color: #2a3644;
+}
+
+.provider-steam:hover {
+  background: #1b2838;
+}
+
+.provider-discord {
+  background: #5865f2;
+}
+
+.provider-discord:hover {
+  background: #4752c4;
+}
+
+.provider-button svg {
+  position: absolute;
+  left: 12px;
+}
+
+.connected {
+  display: grid;
+  gap: 0.5rem;
+}
+
+/* ---------- Theme switch ---------- */
+
+.theme-toggle {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+  width: 56px;
+  height: 30px;
+  margin-left: auto;
+  padding: 0 7px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.8125rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.theme-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.theme-toggle-knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--accent);
+  transition: transform 0.2s ease;
+}
+
+.theme-toggle[aria-checked='true'] .theme-toggle-knob {
+  transform: translateX(26px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .theme-toggle-knob {
+    transition: none;
+  }
 }
 
 .divider {
@@ -634,7 +953,7 @@ button {
   }
 
   .nav {
-    position: static;
+    position: relative;
     height: auto;
     padding: 0;
     gap: 0.25rem;
@@ -651,11 +970,15 @@ button {
     font-size: 0.9375rem;
   }
 
-  .nav-link:hover {
-    background: var(--surface);
+  .nav-link {
+    transition: background-color 0.2s ease;
   }
 
-  .nav-link.active {
+  .nav-link:not(.active):hover {
+    background: color-mix(in srgb, var(--surface) 50%, transparent);
+  }
+
+  .nav-indicator {
     background: var(--surface);
   }
 

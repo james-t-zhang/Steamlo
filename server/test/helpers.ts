@@ -1,16 +1,20 @@
 import { vi } from 'vitest';
 
-type Responder = (url: URL) => { status?: number; body?: unknown } | undefined;
+type Responder = (url: URL, init?: RequestInit) => { status?: number; body?: unknown } | undefined;
 
-/** Replaces global fetch. Unmatched URLs fail the test loudly instead of hitting Steam. */
+/**
+ * Replaces global fetch. Unmatched URLs fail the test loudly instead of hitting Steam.
+ * String bodies are sent as plain text, anything else as JSON.
+ */
 export function mockFetch(respond: Responder) {
-  const fn = vi.fn(async (input: string | URL | Request) => {
+  const fn = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : input);
-    const reply = respond(url);
+    const reply = respond(url, init);
     if (!reply) throw new Error(`Unexpected fetch: ${url}`);
-    return new Response(JSON.stringify(reply.body ?? null), {
+    const text = typeof reply.body === 'string';
+    return new Response(text ? (reply.body as string) : JSON.stringify(reply.body ?? null), {
       status: reply.status ?? 200,
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': text ? 'text/plain' : 'application/json' },
     });
   });
   vi.stubGlobal('fetch', fn);

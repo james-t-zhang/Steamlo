@@ -11,9 +11,13 @@ const user: AuthUser = {
   email: 'player@example.com',
   firstName: null,
   lastName: null,
+  displayName: null,
   avatarUrl: null,
   hasPassword: false,
   hasGoogle: false,
+  hasSteam: false,
+  hasDiscord: false,
+  steamId: null,
   emailVerified: true,
   createdAt: '2026-12-16T00:00:00.000Z',
 }
@@ -23,13 +27,15 @@ type Handler = (path: string, init: RequestInit) => Response | undefined
 
 const notFound = () => Response.json({ error: { code: 'not_found', message: 'nope' } }, { status: 404 })
 
-/** Fake API. Unhandled paths 404, and /providers defaults to "no Google". */
+const noProviders = { google: null, steam: false, discord: null }
+
+/** Fake API. Unhandled paths 404, and /providers defaults to no third-party sign-in. */
 function mockServer(handler: Handler) {
   const fn = vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
     const path = String(input)
     const res = handler(path, init)
     if (res) return res
-    if (path === '/api/auth/providers') return Response.json({ google: null })
+    if (path === '/api/auth/providers') return Response.json(noProviders)
     return notFound()
   })
   vi.stubGlobal('fetch', fn)
@@ -102,7 +108,7 @@ describe('AccountPanel', () => {
     const u = userEvent.setup()
     renderPanel()
 
-    await u.click(screen.getByRole('tab', { name: 'Email me a code' }))
+    await u.click(screen.getByRole('tab', { name: 'One-Time Code' }))
     await u.type(screen.getByLabelText('Email'), 'player@example.com')
     await u.click(screen.getByRole('button', { name: 'Send code' }))
 
@@ -111,7 +117,7 @@ describe('AccountPanel', () => {
     await u.click(screen.getByRole('button', { name: 'Sign in' }))
 
     await u.click(await screen.findByRole('button', { name: 'Sign out' }))
-    expect(await screen.findByRole('tab', { name: 'Password' })).toBeTruthy()
+    expect(await screen.findByRole('tab', { name: 'Email & Password' })).toBeTruthy()
     expect(localStorage.getItem('steamlo.session')).toBeNull()
     const signOutCall = fetch.mock.calls.find(([path]) => path === '/api/auth/signout')!
     expect((signOutCall[1]!.headers as Record<string, string>).Authorization).toBe(`Bearer ${session.token}`)
@@ -126,7 +132,7 @@ describe('AccountPanel', () => {
 
     const googleUser = { ...user, firstName: 'Ada', lastName: 'Lovelace', hasGoogle: true }
     const fetch = mockServer((path) => {
-      if (path === '/api/auth/providers') return Response.json({ google: { clientId: 'client-123' } })
+      if (path === '/api/auth/providers') return Response.json({ ...noProviders, google: { clientId: 'client-123' } })
       if (path === '/api/auth/google') return Response.json({ ...session, user: googleUser })
     })
     renderPanel()
@@ -167,7 +173,42 @@ describe('AccountPanel', () => {
       path === '/api/auth/me' ? Response.json({ error: { code: 'unauthorized', message: 'Sign in' } }, { status: 401 }) : undefined,
     )
     renderPanel()
-    expect(await screen.findByRole('tab', { name: 'Password' })).toBeTruthy()
+    expect(await screen.findByRole('tab', { name: 'Email & Password' })).toBeTruthy()
     expect(localStorage.getItem('steamlo.session')).toBeNull()
+  })
+
+  it('lists Google, Steam and Discord in that order when configured', async () => {
+    window.google = { accounts: { id: { initialize: vi.fn(), renderButton: vi.fn() } } }
+    mockServer((path) =>
+      path === '/api/auth/providers'
+        ? Response.json({ google: { clientId: 'g' }, steam: true, discord: { clientId: 'd' } })
+        : undefined,
+    )
+    const { container } = renderPanel()
+
+    await screen.findByRole('button', { name: 'Continue with Discord' })
+    const list = container.querySelector('.alt-logins')!
+    const order = [...list.children].map((el) =>
+      el.querySelector('.google-button') ? 'google' : (el.textContent ?? '').replace('Continue with ', ''),
+    )
+    expect(order).toEqual(['google', 'Steam', 'Discord'])
+  })
+
+  it('shows a Steam-only account and offers to connect the others', async () => {
+    localStorage.setItem('steamlo.session', session.token)
+    const steamUser = { ...user, email: null, emailVerified: false, displayName: 'Gabe', hasSteam: true, steamId: '76561197960287930' }
+    mockServer((path) => {
+      if (path === '/api/auth/me') return Response.json(steamUser)
+      if (path === '/api/auth/providers') return Response.json({ google: null, steam: true, discord: { clientId: 'd' } })
+      return undefined
+    })
+    renderPanel()
+
+    expect(await screen.findByText('Gabe')).toBeTruthy()
+    expect(screen.getByText('No email on this account')).toBeTruthy()
+    expect(screen.getByText('Sign in with: Steam')).toBeTruthy()
+    expect(await screen.findByRole('button', { name: 'Connect Discord' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Connect Steam' })).toBeNull()
+    expect(screen.queryByText(/password/i)).toBeNull()
   })
 })

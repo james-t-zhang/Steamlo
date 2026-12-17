@@ -7,6 +7,15 @@
     <meta name="theme-color" content="#0f141b" />
     <meta name="description" content="Rank your Steam games with head-to-head comparisons." />
     <title>Steamlo</title>
+    <script>
+      // Set the theme before first paint so light-mode users don't see a dark flash.
+      try {
+        var t = localStorage.getItem('steamlo.theme')
+        if (t !== 'light' && t !== 'dark')
+          t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'
+        document.documentElement.dataset.theme = t
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

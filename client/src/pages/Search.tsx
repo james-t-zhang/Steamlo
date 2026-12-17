@@ -1,6 +1,7 @@
 import type { GameSearchResult } from '@steamlo/shared'
 import { Link, useSearchParams } from 'react-router'
 import { ReviewBadge } from '../components/ReviewBadge'
+import { Trending } from '../components/Trending'
 import { ErrorMessage, Spinner } from '../components/Status'
 import { api } from '../lib/api'
 import { useAsync, useDebouncedValue } from '../lib/hooks'
@@ -17,6 +18,9 @@ export function Search() {
 
   return (
     <section className="page">
+      <p className="hero-logo" aria-hidden="true">
+        Steam<span>lo</span>
+      </p>
       <h1>Find a game</h1>
       <form className="search-form" role="search" onSubmit={(e) => e.preventDefault()}>
         <input
@@ -32,7 +36,7 @@ export function Search() {
         />
       </form>
 
-      {search.status === 'idle' && <p className="muted">Type at least {MIN_QUERY_LENGTH} characters to search.</p>}
+      {search.status === 'idle' && <Trending />}
       {search.status === 'loading' && <Spinner label="Searching" />}
       {search.status === 'error' && <ErrorMessage error={search.error} />}
       {search.status === 'success' &&

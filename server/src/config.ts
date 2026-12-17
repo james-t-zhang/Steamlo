@@ -23,6 +23,9 @@ export const config = {
   emailFrom: process.env.EMAIL_FROM || 'Steamlo <no-reply@steamlo.local>',
   /** OAuth client ID (Web application) from Google Cloud Console. Unset: Google sign-in is hidden. */
   googleClientId: process.env.GOOGLE_CLIENT_ID || null,
+  /** OAuth2 app from discord.com/developers. Both unset: Discord sign-in is hidden. */
+  discordClientId: process.env.DISCORD_CLIENT_ID || null,
+  discordClientSecret: process.env.DISCORD_CLIENT_SECRET || null,
   /** Max auth requests (sign in, sign up, codes) per IP per 15 minutes. */
   authRateLimit: Number(process.env.AUTH_RATE_LIMIT) || 30,
 } as const;

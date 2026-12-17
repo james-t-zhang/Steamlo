@@ -5,9 +5,12 @@ import type {
   AuthUser,
   GameDetails,
   GameSearchResponse,
+  OAuthProvider,
+  OAuthRequestBodies,
   OwnedGamesResponse,
   PlayerSummary,
   ResolvedProfile,
+  TrendingResponse,
   VerificationRequired,
 } from '@steamlo/shared'
 
@@ -73,6 +76,7 @@ export const api = {
   searchGames: (q: string, signal?: AbortSignal) =>
     get<GameSearchResponse>(`/api/games/search?q=${encodeURIComponent(q)}`, signal),
   getGame: (appId: number, signal?: AbortSignal) => get<GameDetails>(`/api/games/${appId}`, signal),
+  getTrending: (signal?: AbortSignal) => get<TrendingResponse>('/api/games/trending', signal),
   resolveProfile: (q: string, signal?: AbortSignal) =>
     get<ResolvedProfile>(`/api/players/resolve?q=${encodeURIComponent(q)}`, signal),
   getPlayer: (steamId: string, signal?: AbortSignal) => get<PlayerSummary>(`/api/players/${steamId}`, signal),
@@ -86,7 +90,12 @@ export const api = {
     /** Resolves to a session, or to VerificationRequired if the email still needs confirming. */
     signIn: (email: string, password: string) =>
       request<AuthSession | VerificationRequired>('/api/auth/signin', { method: 'POST', body: { email, password } }),
-    google: (idToken: string) => request<AuthSession>('/api/auth/google', { method: 'POST', body: { idToken } }),
+    /** Sign in (or sign up) with Google, Steam or Discord. */
+    signInWith: <P extends OAuthProvider>(provider: P, body: OAuthRequestBodies[P]) =>
+      request<AuthSession>(`/api/auth/${provider}`, { method: 'POST', body }),
+    /** Add Google, Steam or Discord to the signed-in account. */
+    link: <P extends OAuthProvider>(provider: P, body: OAuthRequestBodies[P]) =>
+      request<AuthUser>(`/api/auth/${provider}/link`, { method: 'POST', body }),
     requestCode: (email: string) => request<{ ok: true }>('/api/auth/code', { method: 'POST', body: { email } }),
     verifyCode: (email: string, code: string) =>
       request<AuthSession>('/api/auth/code/verify', { method: 'POST', body: { email, code } }),

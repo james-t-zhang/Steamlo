@@ -5,7 +5,8 @@ import type {
   AuthUser,
   EmailCodeRequest,
   EmailCodeVerifyRequest,
-  GoogleSignInRequest,
+  OAuthProvider,
+  OAuthRequestBodies,
   SetPasswordRequest,
   SignInRequest,
   SignUpRequest,
@@ -20,6 +21,8 @@ import { toAuthUser, type AuthService } from '../auth/service';
 function body<T>(req: Request): Partial<Record<keyof T, unknown>> {
   return (req.body && typeof req.body === 'object' ? req.body : {}) as Partial<Record<keyof T, unknown>>;
 }
+
+const OAUTH_PROVIDERS: readonly OAuthProvider[] = ['google', 'steam', 'discord'];
 
 export function authRouter(auth: AuthService, rateLimitPerWindow: number, providers: AuthProviders) {
   const router = Router();
@@ -56,9 +59,13 @@ export function authRouter(auth: AuthService, rateLimitPerWindow: number, provid
   });
 
   // POST /api/auth/google { idToken }
-  router.post('/google', limiter, async (req, res) => {
-    res.json((await auth.signInWithGoogle(body<GoogleSignInRequest>(req).idToken)) satisfies AuthSession);
-  });
+  // POST /api/auth/steam { params }          openid.* parameters from Steam's redirect
+  // POST /api/auth/discord { code, redirectUri }
+  for (const provider of OAUTH_PROVIDERS) {
+    router.post(`/${provider}`, limiter, async (req, res) => {
+      res.json((await auth.signInWith(provider, body<OAuthRequestBodies[typeof provider]>(req))) satisfies AuthSession);
+    });
+  }
 
   // POST /api/auth/code { email } -> emails a 6-digit code
   router.post('/code', limiter, async (req, res) => {
@@ -85,6 +92,14 @@ export function authRouter(auth: AuthService, rateLimitPerWindow: number, provid
     await auth.signOut(currentAuth(res).sessionId);
     res.status(204).end();
   });
+
+  // POST /api/auth/{google,steam,discord}/link, same bodies as sign-in -> updated user
+  for (const provider of OAUTH_PROVIDERS) {
+    router.post(`/${provider}/link`, limiter, async (req, res) => {
+      const user = await auth.linkProvider(currentAuth(res).user, provider, body<OAuthRequestBodies[typeof provider]>(req));
+      res.json(user satisfies AuthUser);
+    });
+  }
 
   // PUT /api/auth/password { currentPassword?, newPassword }
   router.put('/password', limiter, async (req, res) => {

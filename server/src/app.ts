@@ -1,15 +1,18 @@
 import type { ApiError } from '@steamlo/shared';
 import cors from 'cors';
 import express, { type ErrorRequestHandler } from 'express';
+import { createDiscordExchanger, type DiscordExchanger } from './auth/discord';
 import { createGoogleVerifier, type GoogleVerifier } from './auth/google';
 import { createMailer, type Mailer } from './auth/mailer';
 import { createAuthService } from './auth/service';
+import { createSteamVerifier, type SteamVerifier } from './auth/steam';
 import { config } from './config';
 import { db as defaultDb, type Db } from './db/prisma';
 import { HttpError } from './lib/errors';
 import { authRouter } from './routes/auth';
 import { gamesRouter } from './routes/games';
 import { playersRouter } from './routes/players';
+import { getPlayerSummary } from './steam/webApi';
 
 const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
   if (err instanceof HttpError) {
@@ -32,6 +35,10 @@ export interface AppOptions {
   mailer?: Mailer;
   /** Overrides Google sign-in: a verifier, or null to disable it. Defaults to config.googleClientId. */
   google?: { clientId: string; verify: GoogleVerifier } | null;
+  /** Overrides Steam sign-in. Defaults to real OpenID verification for config.corsOrigins. */
+  steam?: SteamVerifier | null;
+  /** Overrides Discord sign-in. Defaults to config.discordClientId/Secret. */
+  discord?: { clientId: string; exchange: DiscordExchanger } | null;
   authRateLimit?: number;
 }
 
@@ -43,10 +50,32 @@ export function createApp(options: AppOptions = {}) {
       : config.googleClientId
         ? { clientId: config.googleClientId, verify: createGoogleVerifier(config.googleClientId) }
         : null;
+  const steam =
+    options.steam !== undefined
+      ? options.steam
+      : createSteamVerifier({
+          allowedOrigins: config.corsOrigins,
+          lookupProfile: config.steamApiKey ? getPlayerSummary : undefined,
+        });
+  const discord =
+    options.discord !== undefined
+      ? options.discord
+      : config.discordClientId && config.discordClientSecret
+        ? {
+            clientId: config.discordClientId,
+            exchange: createDiscordExchanger({
+              clientId: config.discordClientId,
+              clientSecret: config.discordClientSecret,
+              allowedOrigins: config.corsOrigins,
+            }),
+          }
+        : null;
   const auth = createAuthService({
     db: options.db ?? defaultDb,
     mailer: options.mailer ?? createMailer(),
     google: google?.verify ?? null,
+    steam,
+    discord: discord?.exchange ?? null,
   });
 
   const app = express();
@@ -58,9 +87,14 @@ export function createApp(options: AppOptions = {}) {
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, steamApiKey: config.steamApiKey !== null });
   });
-  app.use('/api/auth', authRouter(auth, options.authRateLimit ?? config.authRateLimit, {
+  app.use(
+    '/api/auth',
+    authRouter(auth, options.authRateLimit ?? config.authRateLimit, {
       google: google ? { clientId: google.clientId } : null,
-    }));
+      steam: steam !== null,
+      discord: discord ? { clientId: discord.clientId } : null,
+    }),
+  );
   app.use('/api/games', gamesRouter);
   app.use('/api/players', playersRouter);
 
