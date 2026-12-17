@@ -6,6 +6,7 @@ import { ThemeToggle } from './ThemeToggle'
 const NAV_ITEMS = [
   { to: '/', label: 'Home', icon: '⌂' },
   { to: '/rankings', label: 'Rankings', icon: '★' },
+  { to: '/for-you', label: 'For You', icon: '✦' },
   { to: '/players', label: 'Players', icon: '♟' },
   { to: '/account', label: 'Account', icon: '☺' },
 ] as const

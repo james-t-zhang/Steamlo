@@ -9,6 +9,7 @@ import type {
   OAuthRequestBodies,
   OwnedGamesResponse,
   PlayerSummary,
+  RecommendationsResponse,
   ResolvedProfile,
   TrendingResponse,
   VerificationRequired,
@@ -77,6 +78,7 @@ export const api = {
     get<GameSearchResponse>(`/api/games/search?q=${encodeURIComponent(q)}`, signal),
   getGame: (appId: number, signal?: AbortSignal) => get<GameDetails>(`/api/games/${appId}`, signal),
   getTrending: (signal?: AbortSignal) => get<TrendingResponse>('/api/games/trending', signal),
+  getRecommendations: (signal?: AbortSignal) => get<RecommendationsResponse>('/api/recommendations', signal),
   resolveProfile: (q: string, signal?: AbortSignal) =>
     get<ResolvedProfile>(`/api/players/resolve?q=${encodeURIComponent(q)}`, signal),
   getPlayer: (steamId: string, signal?: AbortSignal) => get<PlayerSummary>(`/api/players/${steamId}`, signal),

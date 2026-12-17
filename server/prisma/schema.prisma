@@ -29,6 +29,25 @@ model User {
   updatedAt       DateTime  @updatedAt
 
   sessions Session[]
+  rankings Ranking[]
+}
+
+/// One game in a user's ranking. The ranking is stored as an ordered list (position 1 is the
+/// user's favorite); the ranking tree is rebuilt from it on load, and scores derive from position.
+model Ranking {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Steam app id.
+  appId     Int
+  position  Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, appId])
+  @@index([userId, position])
+  /// "Who ranks this game near the top?" for recommendations.
+  @@index([appId, position])
 }
 
 /// A signed-in device. The client holds a random token; only its SHA-256 hash is stored,

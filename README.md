@@ -9,6 +9,7 @@ Built as a responsive web app (desktop and mobile) designed to be wrapped as a n
 - **Trending games**: the home page shows Steam's weekly most-played games, with rank movement since last week and peak player counts.
 - **Steam game lookup**: search the Steam store and view price, Steam review rating, genres, screenshots and more.
 - **Accounts**: several ways in. Email and password (confirmed with an emailed code), a passwordless 6-digit email code, or continue with Google, Steam or Discord. Providers can be linked to one account from the Account page.
+- **For You**: recommendations for each game you play. Steamlo players who rank that game in their top 10 have similar taste, so the games they most often share are recommended first; Steam's "More like this" fills the rest of each sliding row. Until you rank games, your most played Steam games are used.
 - **Players**: look up any public Steam profile and its game library.
 - [WIP] **Game ranking**: rank your games with comparisons; scores are derived from rank position.
 
@@ -22,7 +23,7 @@ Built as a responsive web app (desktop and mobile) designed to be wrapped as a n
 - [x] Accounts: email + password with email verification, passwordless email codes, Google, Steam and Discord sign-in with account linking, Account page
 - [ ] Rankings page with comparison flow
 - [ ] Import your library from the linked Steam account
-- [ ] Recommendations: games loved by players with similar rankings, with Steam's "More like this" as a fallback
+- [x] Recommendations (For You): games loved by players with similar rankings, filled in from Steam's "More like this"
 - [ ] Deployment
 - [ ] iOS and Android builds (Capacitor)
 
@@ -109,6 +110,7 @@ All errors use the shape `{ "error": { "code": string, "message": string } }`.
 | --- | --- | --- |
 | GET | `/api/health` | Server status and whether a Steam API key is configured |
 | GET | `/api/games/search?q=<name>&cc=<country>` | Search the Steam store. `cc` is optional (default `us`) and sets the currency. |
+| GET 🔒 | `/api/recommendations?cc=<country>` | One row per game you played (top ranked, or most played on Steam), with community picks first and Steam fill-ins |
 | GET | `/api/games/trending?cc=<country>` | Steam's weekly most-played games (official chart), games only, with rank change and peak players. Cached for an hour. |
 | GET | `/api/games/:appId?cc=<country>` | Store details for one app |
 | GET | `/api/players/:steamId` | Public profile summary. Requires `STEAM_API_KEY`. |

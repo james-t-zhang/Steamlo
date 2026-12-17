@@ -47,6 +47,30 @@ export interface TrendingResponse {
   games: TrendingGame[];
 }
 
+// ---------- Recommendations ----------
+
+/** Where a recommendation came from: Steamlo players with similar taste, or Steam's "More like this". */
+export type RecommendationSource = 'community' | 'steam';
+
+export interface RecommendedGame extends GameSearchResult {
+  headerImageUrl: string;
+  source: RecommendationSource;
+  /** For community picks: how many similar players rank it near the top. Null for Steam picks. */
+  fans: number | null;
+}
+
+/** "You played X => consider ..." */
+export interface RecommendationRow {
+  game: { appId: number; name: string; imageUrl: string };
+  recommendations: RecommendedGame[];
+}
+
+export interface RecommendationsResponse {
+  /** What "games you played" were taken from. Null when there was nothing to go on. */
+  basedOn: 'rankings' | 'library' | null;
+  rows: RecommendationRow[];
+}
+
 export interface Screenshot {
   thumbnailUrl: string;
   fullUrl: string;

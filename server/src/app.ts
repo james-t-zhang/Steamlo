@@ -12,6 +12,8 @@ import { HttpError } from './lib/errors';
 import { authRouter } from './routes/auth';
 import { gamesRouter } from './routes/games';
 import { playersRouter } from './routes/players';
+import { recommendationsRouter } from './routes/recommendations';
+import { createRecommender } from './recommendations/recommender';
 import { getPlayerSummary } from './steam/webApi';
 
 const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
@@ -70,8 +72,9 @@ export function createApp(options: AppOptions = {}) {
             }),
           }
         : null;
+  const db = options.db ?? defaultDb;
   const auth = createAuthService({
-    db: options.db ?? defaultDb,
+    db,
     mailer: options.mailer ?? createMailer(),
     google: google?.verify ?? null,
     steam,
@@ -97,6 +100,7 @@ export function createApp(options: AppOptions = {}) {
   );
   app.use('/api/games', gamesRouter);
   app.use('/api/players', playersRouter);
+  app.use('/api/recommendations', recommendationsRouter(auth, createRecommender(db)));
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: { code: 'not_found', message: 'No such endpoint' } } satisfies ApiError);

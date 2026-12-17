@@ -88,8 +88,18 @@ export async function searchStore(term: string, cc: string): Promise<GameSearchR
     .filter((r): r is GameSearchResult => r !== null);
 }
 
-/** Store listings for many apps in one request, keyed by app id. Unknown or region-locked apps are absent. */
+/** Ids per GetItems request, to keep URLs a sane length. */
+const ITEMS_PER_REQUEST = 100;
+
+/** Store listings for many apps, keyed by app id. Unknown or region-locked apps are absent. */
 export async function getStoreItems(appIds: number[], cc: string): Promise<Map<number, RawStoreItem>> {
+  const batches: number[][] = [];
+  for (let i = 0; i < appIds.length; i += ITEMS_PER_REQUEST) batches.push(appIds.slice(i, i + ITEMS_PER_REQUEST));
+  const results = await Promise.all(batches.map((batch) => getStoreItemBatch(batch, cc)));
+  return new Map(results.flatMap((map) => [...map]));
+}
+
+async function getStoreItemBatch(appIds: number[], cc: string): Promise<Map<number, RawStoreItem>> {
   const url = serviceUrl('IStoreBrowseService/GetItems/v1/', {
     ids: appIds.map((appid) => ({ appid })),
     context: context(cc),

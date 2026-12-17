@@ -3,6 +3,7 @@ import { Layout } from './components/Layout'
 import { AuthProvider } from './components/AuthProvider'
 import { Account } from './pages/Account'
 import { AuthCallback } from './pages/AuthCallback'
+import { ForYou } from './pages/ForYou'
 import { GameDetail } from './pages/GameDetail'
 import { Rankings } from './pages/Rankings'
 import { Search } from './pages/Search'
@@ -26,6 +27,7 @@ export default function App() {
         <Route index element={<Search />} />
         <Route path="games/:appId" element={<GameDetail />} />
         <Route path="rankings" element={<Rankings />} />
+        <Route path="for-you" element={<ForYou />} />
         <Route path="players" element={<Players />} />
         <Route path="account" element={<Account />} />
         {/* Old links */}
