@@ -211,4 +211,52 @@ describe('AccountPanel', () => {
     expect(screen.queryByRole('button', { name: 'Connect Steam' })).toBeNull()
     expect(screen.queryByText(/password/i)).toBeNull()
   })
+
+  it('shows email mistakes beside the Send code button instead of a browser popup', async () => {
+    const u = userEvent.setup()
+    const fetch = mockServer(() => undefined)
+    renderPanel()
+
+    await u.click(screen.getByRole('tab', { name: 'One-Time Code' }))
+    const input = screen.getByLabelText('Email')
+    await u.click(screen.getByRole('button', { name: 'Send code' }))
+    expect(screen.getByRole('alert').textContent).toBe('Enter your email address.')
+
+    await u.type(input, 'not-an-email')
+    expect(screen.queryByRole('alert')).toBeNull() // typing clears it
+    await u.click(screen.getByRole('button', { name: 'Send code' }))
+
+    const alert = screen.getByRole('alert')
+    expect(alert.textContent).toBe('Enter a valid email, like name@example.com.')
+    expect(alert.closest('.form-action')?.querySelector('button')?.textContent).toBe('Send code')
+    expect(input.getAttribute('aria-invalid')).toBe('true')
+    expect(input.getAttribute('aria-describedby')).toBe(alert.id)
+    expect(fetch.mock.calls.some(([path]) => path === '/api/auth/code')).toBe(false)
+  })
+
+  it('points at the first problem in the password form, beside the button, and focuses that field', async () => {
+    const u = userEvent.setup()
+    const fetch = mockServer(() => undefined)
+    renderPanel()
+
+    await u.click(screen.getByRole('button', { name: 'Create an account' }))
+    const email = screen.getByLabelText('Email')
+    const password = screen.getByLabelText('Password')
+    await u.click(screen.getByRole('button', { name: 'Create account' }))
+    expect(screen.getByRole('alert').textContent).toBe('Enter your email address.')
+    expect(document.activeElement).toBe(email)
+
+    await u.type(email, 'player@example.com')
+    await u.type(password, 'short')
+    await u.click(screen.getByRole('button', { name: 'Create account' }))
+    const alert = screen.getByRole('alert')
+    expect(alert.textContent).toBe('Use at least 8 characters for your password.')
+    expect(document.activeElement).toBe(password)
+    expect(password.getAttribute('aria-invalid')).toBe('true')
+    expect(password.getAttribute('aria-describedby')).toBe('password-hint password-form-error')
+    expect(email.getAttribute('aria-invalid')).toBeNull()
+    // What was typed stays put.
+    expect((email as HTMLInputElement).value).toBe('player@example.com')
+    expect(fetch.mock.calls.some(([path]) => path === '/api/auth/signup')).toBe(false)
+  })
 })

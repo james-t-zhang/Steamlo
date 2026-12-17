@@ -769,6 +769,40 @@ button {
   color: var(--danger);
 }
 
+/* A button with its error beside it (wraps underneath on narrow screens). */
+.form-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.inline-error {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.inline-error::before {
+  content: '!';
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 1.2rem;
+  height: 1.2rem;
+  border-radius: 50%;
+  background: var(--danger);
+  color: var(--bg);
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+.text-input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
 .form-success {
   margin: 0 0 0.5rem;
   color: var(--sale-text);

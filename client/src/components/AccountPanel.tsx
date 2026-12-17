@@ -1,5 +1,5 @@
 import type { AuthProviders, AuthUser } from '@steamlo/shared'
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/authContext'
 import { useAsync } from '../lib/hooks'
@@ -29,6 +29,33 @@ function useAction() {
 
   return { pending, error, setError, run }
 }
+
+interface FormActionProps {
+  /** Id for the error message, so fields can point at it with aria-describedby. */
+  errorId: string
+  error: string | null
+  pending: boolean
+  children: ReactNode
+}
+
+/** A form's submit button with its error message right beside it (under it on narrow screens). */
+function FormAction({ errorId, error, pending, children }: FormActionProps) {
+  return (
+    <div className="form-action">
+      <button type="submit" className="button" disabled={pending}>
+        {children}
+      </button>
+      {error && (
+        <p id={errorId} className="form-error inline-error" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  )
+}
+
+/** Joins aria-describedby ids, skipping missing ones. */
+const describedBy = (...ids: (string | false | null | undefined)[]) => ids.filter(Boolean).join(' ') || undefined
 
 function FormError({ message }: { message: string | null }) {
   return message ? (
@@ -127,11 +154,18 @@ interface FormProps {
   onCodeSent: (pending: PendingCode) => void
 }
 
-function EmailField({ email, onEmailChange }: Pick<FormProps, 'email' | 'onEmailChange'>) {
+interface EmailFieldProps extends Pick<FormProps, 'email' | 'onEmailChange'> {
+  /** Id of the element describing a problem with the email, when there is one. */
+  errorId?: string
+  inputRef?: Ref<HTMLInputElement>
+}
+
+function EmailField({ email, onEmailChange, errorId, inputRef }: EmailFieldProps) {
   return (
     <label className="field">
       <span>Email</span>
       <input
+        ref={inputRef}
         type="email"
         className="text-input"
         autoComplete="email"
@@ -139,6 +173,8 @@ function EmailField({ email, onEmailChange }: Pick<FormProps, 'email' | 'onEmail
         spellCheck={false}
         required
         maxLength={254}
+        aria-invalid={errorId ? true : undefined}
+        aria-describedby={errorId}
         value={email}
         onChange={(e) => onEmailChange(e.target.value)}
       />
@@ -146,14 +182,52 @@ function EmailField({ email, onEmailChange }: Pick<FormProps, 'email' | 'onEmail
   )
 }
 
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+/** Same rule as the server, checked first so mistakes show instantly and in place. */
+function emailProblem(email: string): string | null {
+  const value = email.trim()
+  if (!value) return 'Enter your email address.'
+  if (!EMAIL_PATTERN.test(value)) return 'Enter a valid email, like name@example.com.'
+  return null
+}
+
+function passwordProblem(password: string, creating: boolean): string | null {
+  if (!password) return creating ? 'Choose a password.' : 'Enter your password.'
+  if (creating && password.length < PASSWORD_MIN_LENGTH) {
+    return `Use at least ${PASSWORD_MIN_LENGTH} characters for your password.`
+  }
+  return null
+}
+
 function PasswordForm({ email, onEmailChange, onCodeSent }: FormProps) {
   const { startSession } = useAuth()
   const [creating, setCreating] = useState(false)
   const [password, setPassword] = useState('')
+  const [invalid, setInvalid] = useState<'email' | 'password' | null>(null)
+  const emailRef = useRef<HTMLInputElement>(null)
+  const passwordRef = useRef<HTMLInputElement>(null)
   const { pending, error, setError, run } = useAction()
+
+  function clearError() {
+    setError(null)
+    setInvalid(null)
+  }
 
   function submit(e: FormEvent) {
     e.preventDefault()
+    // Check fields top to bottom; point at the first problem and put the cursor there.
+    const emailIssue = emailProblem(email)
+    const issue = emailIssue ? { field: 'email' as const, message: emailIssue } : null
+    const passwordIssue = passwordProblem(password, creating)
+    const problem = issue ?? (passwordIssue ? { field: 'password' as const, message: passwordIssue } : null)
+    if (problem) {
+      setError(problem.message)
+      setInvalid(problem.field)
+      ;(problem.field === 'email' ? emailRef : passwordRef).current?.focus()
+      return
+    }
+    setInvalid(null)
     void run(async () => {
       const result = creating ? await api.auth.signUp(email, password) : await api.auth.signIn(email, password)
       if ('verificationRequired' in result) {
@@ -166,7 +240,8 @@ function PasswordForm({ email, onEmailChange, onCodeSent }: FormProps) {
   }
 
   return (
-    <form className="form" onSubmit={submit}>
+    // noValidate: problems show beside the button instead of the browser's popups.
+    <form className="form" onSubmit={submit} noValidate>
       <p className="muted">
         {creating ? 'Already have an account? ' : 'New to Steamlo? '}
         <button
@@ -174,26 +249,39 @@ function PasswordForm({ email, onEmailChange, onCodeSent }: FormProps) {
           className="link-button"
           onClick={() => {
             setCreating(!creating)
-            setError(null)
+            clearError()
           }}
         >
           {creating ? 'Sign in' : 'Create an account'}
         </button>
       </p>
-      <EmailField email={email} onEmailChange={onEmailChange} />
+      <EmailField
+        inputRef={emailRef}
+        email={email}
+        onEmailChange={(value) => {
+          onEmailChange(value)
+          clearError()
+        }}
+        errorId={invalid === 'email' ? 'password-form-error' : undefined}
+      />
       <div className="field">
         <label className="field">
           <span>Password</span>
           <input
+            ref={passwordRef}
             type="password"
             className="text-input"
             autoComplete={creating ? 'new-password' : 'current-password'}
             required
             minLength={creating ? PASSWORD_MIN_LENGTH : undefined}
             maxLength={128}
-            aria-describedby={creating ? 'password-hint' : undefined}
+            aria-invalid={invalid === 'password' ? true : undefined}
+            aria-describedby={describedBy(creating && 'password-hint', invalid === 'password' && 'password-form-error')}
             value={password}
-            onChange={(e) => setPassword(e.target.value)}
+            onChange={(e) => {
+              setPassword(e.target.value)
+              clearError()
+            }}
           />
         </label>
         {creating && (
@@ -202,19 +290,27 @@ function PasswordForm({ email, onEmailChange, onCodeSent }: FormProps) {
           </small>
         )}
       </div>
-      <FormError message={error} />
-      <button type="submit" className="button" disabled={pending}>
+      <FormAction errorId="password-form-error" error={error} pending={pending}>
         {pending ? 'Please wait…' : creating ? 'Create account' : 'Sign in'}
-      </button>
+      </FormAction>
     </form>
   )
 }
 
 function CodeRequestForm({ email, onEmailChange, onCodeSent }: FormProps) {
-  const { pending, error, run } = useAction()
+  const { pending, error, setError, run } = useAction()
+  const [invalid, setInvalid] = useState(false)
+  const emailRef = useRef<HTMLInputElement>(null)
 
   function submit(e: FormEvent) {
     e.preventDefault()
+    const problem = emailProblem(email)
+    setInvalid(Boolean(problem))
+    if (problem) {
+      setError(problem)
+      emailRef.current?.focus()
+      return
+    }
     void run(async () => {
       await api.auth.requestCode(email)
       onCodeSent({ email, kind: 'sign-in', resend: async () => void (await api.auth.requestCode(email)) })
@@ -222,13 +318,22 @@ function CodeRequestForm({ email, onEmailChange, onCodeSent }: FormProps) {
   }
 
   return (
-    <form className="form" onSubmit={submit}>
+    // noValidate: problems show next to the button instead of the browser's popup.
+    <form className="form" onSubmit={submit} noValidate>
       <p className="muted">No password needed. We’ll email you a 6-digit code. New here? This creates your account.</p>
-      <EmailField email={email} onEmailChange={onEmailChange} />
-      <FormError message={error} />
-      <button type="submit" className="button" disabled={pending}>
+      <EmailField
+        inputRef={emailRef}
+        email={email}
+        onEmailChange={(value) => {
+          onEmailChange(value)
+          setError(null)
+          setInvalid(false)
+        }}
+        errorId={invalid ? 'code-email-error' : undefined}
+      />
+      <FormAction errorId="code-email-error" error={error} pending={pending}>
         {pending ? 'Sending…' : 'Send code'}
-      </button>
+      </FormAction>
     </form>
   )
 }

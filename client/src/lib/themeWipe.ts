@@ -2,8 +2,8 @@
 // in a blob with a rippling edge, which smooths out as it reaches the corners.
 //
 // Uses the View Transitions API: the browser snapshots the old page, the theme switches, and
-// the new page is revealed through an animated clip-path. Browsers without the API, and users
-// who prefer reduced motion, get an instant switch.
+// the new page is revealed through an animated clip-path. Older browsers, users who prefer
+// reduced motion, and low-powered devices get an instant switch (see prefersPlainSwitch).
 
 import { flushSync } from 'react-dom'
 import { setTheme, type Theme } from './theme'
@@ -54,10 +54,32 @@ export function wipeKeyframes(origin: Point, viewport: { width: number; height: 
   return frames
 }
 
+/** Hints some browsers give about the device. Each is optional: absent means "unknown". */
+interface DeviceHints {
+  deviceMemory?: number
+  connection?: { saveData?: boolean }
+}
+
+/**
+ * True when the wipe should be skipped for a plain switch: the user asked for less motion, the
+ * browser is too old to support it, or the device looks low powered (where it could stutter).
+ */
+export function prefersPlainSwitch(): boolean {
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return true
+  // Older browsers: no View Transitions, or no animated polygon clip-paths.
+  if (typeof document.startViewTransition !== 'function') return true
+  if (typeof CSS === 'undefined' || !CSS.supports('clip-path', 'polygon(0 0, 1px 0, 0 1px)')) return true
+  // Low-end hardware or data saver mode (Chrome-based browsers report these; others skip the check).
+  const hints = navigator as Navigator & DeviceHints
+  if (navigator.hardwareConcurrency > 0 && navigator.hardwareConcurrency <= 2) return true
+  if (hints.deviceMemory !== undefined && hints.deviceMemory <= 2) return true
+  if (hints.connection?.saveData) return true
+  return false
+}
+
 /** Switches the theme, pouring the new one out from `origin` (viewport coordinates). */
 export function switchThemeWithWipe(theme: Theme, origin: Point) {
-  const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-  if (typeof document.startViewTransition !== 'function' || reduceMotion) {
+  if (prefersPlainSwitch()) {
     setTheme(theme)
     return
   }
