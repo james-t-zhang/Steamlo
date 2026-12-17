@@ -98,6 +98,69 @@ export interface OwnedGamesResponse {
   games: OwnedGame[];
 }
 
+// ---------- Accounts ----------
+
+export interface AuthUser {
+  id: string;
+  email: string;
+  firstName: string | null;
+  lastName: string | null;
+  avatarUrl: string | null;
+  /** False for accounts that sign in only with email codes or Google. */
+  hasPassword: boolean;
+  hasGoogle: boolean;
+  emailVerified: boolean;
+  createdAt: string;
+}
+
+/** Which sign-in methods the server has configured. */
+export interface AuthProviders {
+  google: { clientId: string } | null;
+}
+
+/**
+ * Creating a password account, or signing in to one whose email isn't confirmed yet,
+ * emails a code instead of signing in. Finish with POST /api/auth/code/verify.
+ */
+export interface VerificationRequired {
+  verificationRequired: true;
+  email: string;
+}
+
+export interface GoogleSignInRequest {
+  /** The ID token (JWT credential) from Google's Sign in with Google button. */
+  idToken: string;
+}
+
+/** Returned by every successful sign-in. Send the token as `Authorization: Bearer <token>`. */
+export interface AuthSession {
+  token: string;
+  expiresAt: string;
+  user: AuthUser;
+}
+
+export interface SignUpRequest {
+  email: string;
+  password: string;
+}
+
+export type SignInRequest = SignUpRequest;
+
+export interface EmailCodeRequest {
+  email: string;
+}
+
+export interface EmailCodeVerifyRequest {
+  email: string;
+  code: string;
+}
+
+export interface SetPasswordRequest {
+  /** Required when the account already has a password. */
+  currentPassword?: string;
+  newPassword: string;
+}
+
 export interface ApiError {
   error: {
     code: string;

@@ -1,6 +1,7 @@
 import type { OwnedGamesResponse, PlayerSummary } from '@steamlo/shared'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
+import { AccountPanel } from '../components/AccountPanel'
 import { ErrorMessage, Spinner } from '../components/Status'
 import { api } from '../lib/api'
 import { useAsync } from '../lib/hooks'
@@ -27,13 +28,7 @@ export function Settings() {
     <section className="page">
       <h1>Settings</h1>
 
-      <div className="panel">
-        <h2>Account</h2>
-        <p className="muted">Steam sign-in is coming soon.</p>
-        <button type="button" className="button" disabled>
-          Sign in through Steam
-        </button>
-      </div>
+      <AccountPanel />
 
       <div className="panel">
         <h2>Look up a Steam profile</h2>

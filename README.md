@@ -6,9 +6,10 @@ Built as a responsive web app (desktop and mobile) designed to be wrapped as a n
 
 ## Features
 
-- **Steam game lookup**: search the Steam store and view price, genres, Metacritic score, screenshots and more.
+- **Steam game lookup**: search the Steam store and view price, Steam review rating, genres, screenshots and more.
+- **Accounts**: three ways in. Email and password (confirmed with an emailed code), a passwordless 6-digit email code, or Continue with Google.
+- **Steam profile lookup**: view any public Steam profile and its game library.
 - [WIP] **Game ranking**: rank your games with comparisons; scores are derived from rank position.
-- [WIP] **Steam login**: sign in through Steam to save rankings and import your library.
 
 ## Roadmap
 
@@ -16,10 +17,10 @@ Built as a responsive web app (desktop and mobile) designed to be wrapped as a n
 - [x] Steam API integration (store search, game details, player and library endpoints)
 - [x] Game search page and game detail page
 - [ ] BST ranking algorithm
-- [ ] Database (Prisma)
+- [x] Database (Prisma + PostgreSQL)
+- [x] Accounts: email + password with email verification, passwordless email codes, Google sign-in, settings page
 - [ ] Rankings page with comparison flow
-- [ ] Steam OpenID auth
-- [ ] Account/settings page
+- [ ] Link a Steam account (OpenID) to import your library
 - [ ] Deployment
 - [ ] iOS and Android builds (Capacitor)
 
@@ -29,32 +30,50 @@ Built as a responsive web app (desktop and mobile) designed to be wrapped as a n
 | --- | --- |
 | Client | React 19, Vite, React Router, TypeScript |
 | Server | Node.js, Express 5, TypeScript (tsx in dev, esbuild for builds) |
+| Database | PostgreSQL, Prisma 7 |
+| Auth | Argon2id password hashing, server-side sessions, email codes via Nodemailer + Resend, Google Identity Services (OpenID Connect, verified with `jose`) |
 | Shared | `@steamlo/shared`: API types used by both client and server |
-| Testing | Vitest, Supertest |
-| Planned | Prisma, Steam OpenID, Capacitor |
+| Testing | Vitest, Supertest, Testing Library |
+| Planned | Steam OpenID, Capacitor |
 
 ```
 steamlo/
 ├── client/   React app (mobile-first, responsive)
-├── server/   Express API that talks to Steam
+├── server/   Express API: Steam integration, accounts, database
 └── shared/   TypeScript types for the API contract
 ```
 
 The client never calls Steam directly. The server keeps the API key secret, caches Steam responses, and normalizes Steam's loosely structured data into typed responses.
+
+### How accounts are secured
+
+- **Passwords are hashed, not encrypted**, with Argon2id (the OWASP-recommended algorithm) at OWASP's baseline settings (19 MiB memory, 2 passes). Each hash has its own random salt; the plain password is never stored or logged.
+- **Password rules follow NIST SP 800-63B**: 8 to 128 characters, passphrases welcome, no forced symbols.
+- **Sessions** are random 256-bit tokens sent as `Authorization: Bearer <token>`. The database stores only their SHA-256 hash, so a leaked database can't be used to sign in. Sessions expire after 30 days and can be revoked; changing your password signs out your other devices.
+- **New password accounts must confirm their email** with a code before they can sign in.
+- **Email codes** are 6 random digits that expire after 10 minutes, work once, lock after 5 wrong guesses, and can be requested once per minute. Only a hash is stored.
+- **No account enumeration**: a wrong password and an unknown email get the same error and take the same time, and requesting a code looks the same whether or not the account exists.
+- **Rate limiting** caps sign-in, sign-up and code requests per IP.
+- **Google sign-in asks only for `openid email profile`** (name, email, picture), with no access to Gmail, Drive or anything else. The server verifies the ID token's signature against Google's public keys and checks its issuer, audience and expiry. Returning users are matched by Google account ID; a Google-verified email links to an existing account instead of creating a duplicate.
+- **Account takeover protection**: if someone signs up with an email they don't own, the account stays unverified. When the real owner later signs in with an email code or Google, the unverified password is discarded.
 
 ## Getting Started
 
 ### Prerequisites
 
 - Node.js 22.9 or newer
+- PostgreSQL 14 or newer
 - Optional: a Steam Web API key from <https://steamcommunity.com/dev/apikey> (use `localhost` as the domain). Search and game details work without one.
 
 ### Installation
 
 ```bash
 npm install
-cp server/.env.example server/.env   # then fill in STEAM_API_KEY if you have one
+cp server/.env.example server/.env   # then fill in DATABASE_URL and, optionally, STEAM_API_KEY
+npm run db:deploy -w server          # create the database tables
 ```
+
+Create the databases named in `DATABASE_URL` and `TEST_DATABASE_URL` first (e.g. `CREATE DATABASE steamlo;`).
 
 ### Running Locally
 
@@ -64,6 +83,8 @@ npm run dev
 
 This starts the API on <http://localhost:3000> and the client on <http://localhost:5173>. In development, Vite proxies `/api` requests to the server.
 
+Without `SMTP_URL`, sign-in codes are printed in the server terminal instead of being emailed. Without `GOOGLE_CLIENT_ID`, the Google button is hidden.
+
 Other scripts (run from the repo root):
 
 | Command | What it does |
@@ -72,6 +93,8 @@ Other scripts (run from the repo root):
 | `npm run typecheck` | Type-check every workspace |
 | `npm run lint` | Lint the client |
 | `npm run build` | Production builds of server and client |
+| `npm run db:migrate -w server` | Create a migration after editing `server/prisma/schema.prisma` |
+| `npm run db:studio -w server` | Browse the database in Prisma Studio |
 
 ## API Reference
 
@@ -83,9 +106,24 @@ All errors use the shape `{ "error": { "code": string, "message": string } }`.
 | GET | `/api/games/search?q=<name>&cc=<country>` | Search the Steam store. `cc` is optional (default `us`) and sets the currency. |
 | GET | `/api/games/:appId?cc=<country>` | Store details for one app |
 | GET | `/api/players/:steamId` | Public profile summary. Requires `STEAM_API_KEY`. |
+| GET | `/api/players/resolve?q=<id, profile URL or name>` | Resolve a Steam profile to its SteamID64. Requires `STEAM_API_KEY`. |
 | GET | `/api/players/:steamId/games` | Owned games, most played first. Empty when the library is private. Requires `STEAM_API_KEY`. |
 
-Status codes: `400` invalid input, `404` unknown app or user, `429` Steam rate limit, `502` Steam unavailable, `503` API key not configured.
+**Accounts.** Sign-in endpoints return `{ token, expiresAt, user }`. Endpoints marked 🔒 need `Authorization: Bearer <token>`.
+
+| Method | Path | Body | Description |
+| --- | --- | --- | --- |
+| GET | `/api/auth/providers` | | Which sign-in methods are configured (Google client ID) |
+| POST | `/api/auth/signup` | `{ email, password }` | Create an account; `202` and emails a verification code |
+| POST | `/api/auth/signin` | `{ email, password }` | Sign in with a password; `202` with a new code if the email isn't verified yet |
+| POST | `/api/auth/google` | `{ idToken }` | Sign in with a Google ID token |
+| POST | `/api/auth/code` | `{ email }` | Email a 6-digit sign-in code |
+| POST | `/api/auth/code/verify` | `{ email, code }` | Sign in with a code (creates the account if new, confirms a pending sign-up) |
+| GET 🔒 | `/api/auth/me` | | The signed-in user |
+| PUT 🔒 | `/api/auth/password` | `{ newPassword, currentPassword? }` | Add or change the password |
+| POST 🔒 | `/api/auth/signout` | | End this session |
+
+Status codes: `400` invalid input, `401` not signed in or wrong credentials, `404` unknown app or user, `409` email already registered, `429` rate limited, `502` Steam unavailable, `503` API key not configured.
 
 ## License
 

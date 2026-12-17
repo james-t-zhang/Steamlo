@@ -1,0 +1,61 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id              String    @id @default(cuid())
+  /// Stored trimmed and lowercased.
+  email           String    @unique
+  /// Argon2id hash in PHC string format. Null for accounts that sign in only with email codes or Google.
+  passwordHash    String?
+  emailVerifiedAt DateTime?
+  firstName       String?
+  lastName        String?
+  avatarUrl       String?
+  /// Google's stable account id (the ID token's `sub` claim), once linked.
+  googleId        String?   @unique
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  sessions Session[]
+}
+
+/// A signed-in device. The client holds a random token; only its SHA-256 hash is stored,
+/// so a database leak doesn't expose usable tokens.
+model Session {
+  id         String   @id @default(cuid())
+  tokenHash  String   @unique
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  lastUsedAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+enum EmailCodePurpose {
+  /// Requested from "Email me a code": passwordless sign-in.
+  SIGN_IN
+  /// Sent after creating a password account, to confirm the email before first sign-in.
+  VERIFY_EMAIL
+}
+
+/// A one-time code sent by email. Only a hash of the code is stored.
+model EmailCode {
+  id         String           @id @default(cuid())
+  email      String
+  purpose    EmailCodePurpose @default(SIGN_IN)
+  codeHash   String
+  expiresAt  DateTime
+  attempts   Int              @default(0)
+  consumedAt DateTime?
+  createdAt  DateTime         @default(now())
+
+  @@index([email, createdAt])
+}

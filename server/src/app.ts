@@ -1,8 +1,13 @@
 import type { ApiError } from '@steamlo/shared';
 import cors from 'cors';
 import express, { type ErrorRequestHandler } from 'express';
+import { createGoogleVerifier, type GoogleVerifier } from './auth/google';
+import { createMailer, type Mailer } from './auth/mailer';
+import { createAuthService } from './auth/service';
 import { config } from './config';
+import { db as defaultDb, type Db } from './db/prisma';
 import { HttpError } from './lib/errors';
+import { authRouter } from './routes/auth';
 import { gamesRouter } from './routes/games';
 import { playersRouter } from './routes/players';
 
@@ -11,22 +16,51 @@ const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
     res.status(err.status).json({ error: { code: err.code, message: err.message } } satisfies ApiError);
     return;
   }
+  // express.json() parse errors
+  if (err instanceof SyntaxError && 'status' in err && err.status === 400) {
+    res.status(400).json({ error: { code: 'bad_request', message: 'Malformed JSON body' } } satisfies ApiError);
+    return;
+  }
   console.error(err);
   res
     .status(500)
     .json({ error: { code: 'internal', message: 'Something went wrong' } } satisfies ApiError);
 };
 
+export interface AppOptions {
+  db?: Db;
+  mailer?: Mailer;
+  /** Overrides Google sign-in: a verifier, or null to disable it. Defaults to config.googleClientId. */
+  google?: { clientId: string; verify: GoogleVerifier } | null;
+  authRateLimit?: number;
+}
+
 /** Builds the Express app. Kept separate from index.ts so tests can use it without listening. */
-export function createApp() {
+export function createApp(options: AppOptions = {}) {
+  const google =
+    options.google !== undefined
+      ? options.google
+      : config.googleClientId
+        ? { clientId: config.googleClientId, verify: createGoogleVerifier(config.googleClientId) }
+        : null;
+  const auth = createAuthService({
+    db: options.db ?? defaultDb,
+    mailer: options.mailer ?? createMailer(),
+    google: google?.verify ?? null,
+  });
+
   const app = express();
   app.disable('x-powered-by');
+  if (config.trustProxy) app.set('trust proxy', 1);
   app.use(cors({ origin: config.corsOrigins }));
-  app.use(express.json());
+  app.use(express.json({ limit: '10kb' }));
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, steamApiKey: config.steamApiKey !== null });
   });
+  app.use('/api/auth', authRouter(auth, options.authRateLimit ?? config.authRateLimit, {
+      google: google ? { clientId: google.clientId } : null,
+    }));
   app.use('/api/games', gamesRouter);
   app.use('/api/players', playersRouter);
 

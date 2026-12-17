@@ -1,5 +1,6 @@
 import { BrowserRouter, Link, Route, Routes } from 'react-router'
 import { Layout } from './components/Layout'
+import { AuthProvider } from './components/AuthProvider'
 import { GameDetail } from './pages/GameDetail'
 import { Rankings } from './pages/Rankings'
 import { Search } from './pages/Search'
@@ -9,7 +10,9 @@ import { Settings } from './pages/Settings'
 export function Root() {
   return (
     <BrowserRouter>
-      <App />
+      <AuthProvider>
+        <App />
+      </AuthProvider>
     </BrowserRouter>
   )
 }
