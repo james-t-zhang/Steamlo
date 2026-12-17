@@ -28,7 +28,7 @@ describe('api', () => {
 
   it('handles non-JSON error bodies', async () => {
     stubFetch(async () => new Response('Bad Gateway', { status: 502 }))
-    await expect(api.getGame(1)).rejects.toMatchObject({ status: 502, message: 'Request failed (HTTP 502)' })
+    await expect(api.getGame(1)).rejects.toMatchObject({ status: 502, message: 'Something went wrong on our end. Try again in a moment.' })
   })
 
   it('reports network failures as ApiRequestError', async () => {

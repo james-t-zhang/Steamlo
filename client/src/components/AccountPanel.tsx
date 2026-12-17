@@ -1,16 +1,18 @@
 import type { AuthProviders, AuthUser } from '@steamlo/shared'
-import { useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react'
+import { useRef, useState, type FormEvent, type Ref } from 'react'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/authContext'
 import { useAsync } from '../lib/hooks'
 import { startDiscord, startSteam } from '../lib/oauth'
+import { describedBy } from '../lib/aria'
+import { FormAction, FormError, Steps } from './Form'
 import { GoogleButton } from './GoogleButton'
 import { DiscordButton, SteamButton } from './ProviderButtons'
 import { Spinner } from './Status'
 
 const PASSWORD_MIN_LENGTH = 8
 
-/** Wraps an async form action with pending, error and notice state. */
+/** Wraps an async form action with pending and error state. */
 function useAction() {
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -21,7 +23,7 @@ function useAction() {
     try {
       await action()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong')
+      setError(err instanceof Error ? err.message : 'Something went wrong. Try again in a moment.')
     } finally {
       setPending(false)
     }
@@ -30,51 +32,34 @@ function useAction() {
   return { pending, error, setError, run }
 }
 
-interface FormActionProps {
-  /** Id for the error message, so fields can point at it with aria-describedby. */
-  errorId: string
-  error: string | null
-  pending: boolean
-  children: ReactNode
-}
-
-/** A form's submit button with its error message right beside it (under it on narrow screens). */
-function FormAction({ errorId, error, pending, children }: FormActionProps) {
-  return (
-    <div className="form-action">
-      <button type="submit" className="button" disabled={pending}>
-        {children}
-      </button>
-      {error && (
-        <p id={errorId} className="form-error inline-error" role="alert">
-          {error}
-        </p>
-      )}
-    </div>
-  )
-}
-
-/** Joins aria-describedby ids, skipping missing ones. */
-const describedBy = (...ids: (string | false | null | undefined)[]) => ids.filter(Boolean).join(' ') || undefined
-
-function FormError({ message }: { message: string | null }) {
-  return message ? (
-    <p className="form-error" role="alert">
-      {message}
-    </p>
-  ) : null
-}
-
 export function AccountPanel() {
   const { state } = useAuth()
   return (
     <div className="panel">
-      <h2>Account</h2>
       {state.status === 'loading' && <Spinner label="Checking your session" />}
       {state.status === 'signedOut' && <SignIn />}
       {state.status === 'signedIn' && <SignedIn user={state.user} />}
     </div>
   )
+}
+
+// ---------- Validation (same rules as the server, checked first so mistakes show in place) ----------
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+function emailProblem(email: string): string | null {
+  const value = email.trim()
+  if (!value) return 'Enter your email address.'
+  if (!EMAIL_PATTERN.test(value)) return 'Enter a valid email, like name@example.com.'
+  return null
+}
+
+function passwordProblem(password: string, creating: boolean): string | null {
+  if (!password) return creating ? 'Choose a password.' : 'Enter your password.'
+  if (creating && password.length < PASSWORD_MIN_LENGTH) {
+    return `Use at least ${PASSWORD_MIN_LENGTH} characters for your password.`
+  }
+  return null
 }
 
 // ---------- Signed out ----------
@@ -88,21 +73,33 @@ interface PendingCode {
   resend: () => Promise<void>
 }
 
+/** Labels for the two-step flows, shown by <Steps>. */
+const SIGN_UP_STEPS = ['Create your account', 'Confirm your email']
+const VERIFY_STEPS = ['Sign in', 'Confirm your email']
+const CODE_STEPS = ['Enter your email', 'Enter the code']
+
 function SignIn() {
   const { startSession } = useAuth()
-  const providers = useAsync('providers', (signal) => api.auth.providers(signal))
+  const providers = useAsync('providers', (signal) => api.auth.providers(signal), { cache: true })
   const [method, setMethod] = useState<Method>('password')
+  // Kept here, not in the forms, so going back from the code step keeps everything typed.
   const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [creating, setCreating] = useState(false)
   const [pending, setPending] = useState<PendingCode | null>(null)
   const google = useAction()
 
-  if (pending) return <CodeEntry pending={pending} onBack={() => setPending(null)} />
+  if (pending) {
+    const steps = pending.kind === 'sign-in' ? CODE_STEPS : creating ? SIGN_UP_STEPS : VERIFY_STEPS
+    return <CodeEntry pending={pending} steps={steps} onBack={() => setPending(null)} />
+  }
 
   const available = providers.status === 'success' ? providers.data : null
   const hasAlternatives = Boolean(available?.google || available?.steam || available?.discord)
 
   return (
     <>
+      <h2>{creating && method === 'password' ? 'Create your account' : 'Sign in'}</h2>
       <div className="tabs" role="tablist" aria-label="Sign-in method">
         <button type="button" role="tab" aria-selected={method === 'password'} onClick={() => setMethod('password')}>
           Email &amp; Password
@@ -111,9 +108,16 @@ function SignIn() {
           One-Time Code
         </button>
       </div>
-      {/* The email is shared, so switching tabs keeps what was typed. */}
       {method === 'password' ? (
-        <PasswordForm email={email} onEmailChange={setEmail} onCodeSent={setPending} />
+        <PasswordForm
+          email={email}
+          onEmailChange={setEmail}
+          password={password}
+          onPasswordChange={setPassword}
+          creating={creating}
+          onCreatingChange={setCreating}
+          onCodeSent={setPending}
+        />
       ) : (
         <CodeRequestForm email={email} onEmailChange={setEmail} onCodeSent={setPending} />
       )}
@@ -148,13 +152,9 @@ function SignIn() {
   )
 }
 
-interface FormProps {
+interface EmailFieldProps {
   email: string
   onEmailChange: (email: string) => void
-  onCodeSent: (pending: PendingCode) => void
-}
-
-interface EmailFieldProps extends Pick<FormProps, 'email' | 'onEmailChange'> {
   /** Id of the element describing a problem with the email, when there is one. */
   errorId?: string
   inputRef?: Ref<HTMLInputElement>
@@ -182,28 +182,19 @@ function EmailField({ email, onEmailChange, errorId, inputRef }: EmailFieldProps
   )
 }
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-
-/** Same rule as the server, checked first so mistakes show instantly and in place. */
-function emailProblem(email: string): string | null {
-  const value = email.trim()
-  if (!value) return 'Enter your email address.'
-  if (!EMAIL_PATTERN.test(value)) return 'Enter a valid email, like name@example.com.'
-  return null
+interface PasswordFormProps {
+  email: string
+  onEmailChange: (email: string) => void
+  password: string
+  onPasswordChange: (password: string) => void
+  creating: boolean
+  onCreatingChange: (creating: boolean) => void
+  onCodeSent: (pending: PendingCode) => void
 }
 
-function passwordProblem(password: string, creating: boolean): string | null {
-  if (!password) return creating ? 'Choose a password.' : 'Enter your password.'
-  if (creating && password.length < PASSWORD_MIN_LENGTH) {
-    return `Use at least ${PASSWORD_MIN_LENGTH} characters for your password.`
-  }
-  return null
-}
-
-function PasswordForm({ email, onEmailChange, onCodeSent }: FormProps) {
+function PasswordForm(props: PasswordFormProps) {
+  const { email, password, creating, onCodeSent } = props
   const { startSession } = useAuth()
-  const [creating, setCreating] = useState(false)
-  const [password, setPassword] = useState('')
   const [invalid, setInvalid] = useState<'email' | 'password' | null>(null)
   const emailRef = useRef<HTMLInputElement>(null)
   const passwordRef = useRef<HTMLInputElement>(null)
@@ -218,9 +209,12 @@ function PasswordForm({ email, onEmailChange, onCodeSent }: FormProps) {
     e.preventDefault()
     // Check fields top to bottom; point at the first problem and put the cursor there.
     const emailIssue = emailProblem(email)
-    const issue = emailIssue ? { field: 'email' as const, message: emailIssue } : null
     const passwordIssue = passwordProblem(password, creating)
-    const problem = issue ?? (passwordIssue ? { field: 'password' as const, message: passwordIssue } : null)
+    const problem = emailIssue
+      ? { field: 'email' as const, message: emailIssue }
+      : passwordIssue
+        ? { field: 'password' as const, message: passwordIssue }
+        : null
     if (problem) {
       setError(problem.message)
       setInvalid(problem.field)
@@ -242,13 +236,14 @@ function PasswordForm({ email, onEmailChange, onCodeSent }: FormProps) {
   return (
     // noValidate: problems show beside the button instead of the browser's popups.
     <form className="form" onSubmit={submit} noValidate>
+      {creating && <Steps current={1} labels={SIGN_UP_STEPS} />}
       <p className="muted">
         {creating ? 'Already have an account? ' : 'New to Steamlo? '}
         <button
           type="button"
           className="link-button"
           onClick={() => {
-            setCreating(!creating)
+            props.onCreatingChange(!creating)
             clearError()
           }}
         >
@@ -259,7 +254,7 @@ function PasswordForm({ email, onEmailChange, onCodeSent }: FormProps) {
         inputRef={emailRef}
         email={email}
         onEmailChange={(value) => {
-          onEmailChange(value)
+          props.onEmailChange(value)
           clearError()
         }}
         errorId={invalid === 'email' ? 'password-form-error' : undefined}
@@ -279,13 +274,13 @@ function PasswordForm({ email, onEmailChange, onCodeSent }: FormProps) {
             aria-describedby={describedBy(creating && 'password-hint', invalid === 'password' && 'password-form-error')}
             value={password}
             onChange={(e) => {
-              setPassword(e.target.value)
+              props.onPasswordChange(e.target.value)
               clearError()
             }}
           />
         </label>
         {creating && (
-          <small id="password-hint" className="muted">
+          <small id="password-hint" className="field-hint">
             At least {PASSWORD_MIN_LENGTH} characters. A passphrase works great.
           </small>
         )}
@@ -297,7 +292,13 @@ function PasswordForm({ email, onEmailChange, onCodeSent }: FormProps) {
   )
 }
 
-function CodeRequestForm({ email, onEmailChange, onCodeSent }: FormProps) {
+interface CodeRequestFormProps {
+  email: string
+  onEmailChange: (email: string) => void
+  onCodeSent: (pending: PendingCode) => void
+}
+
+function CodeRequestForm({ email, onEmailChange, onCodeSent }: CodeRequestFormProps) {
   const { pending, error, setError, run } = useAction()
   const [invalid, setInvalid] = useState(false)
   const emailRef = useRef<HTMLInputElement>(null)
@@ -320,6 +321,7 @@ function CodeRequestForm({ email, onEmailChange, onCodeSent }: FormProps) {
   return (
     // noValidate: problems show next to the button instead of the browser's popup.
     <form className="form" onSubmit={submit} noValidate>
+      <Steps current={1} labels={CODE_STEPS} />
       <p className="muted">No password needed. We’ll email you a 6-digit code. New here? This creates your account.</p>
       <EmailField
         inputRef={emailRef}
@@ -338,19 +340,35 @@ function CodeRequestForm({ email, onEmailChange, onCodeSent }: FormProps) {
   )
 }
 
-function CodeEntry({ pending, onBack }: { pending: PendingCode; onBack: () => void }) {
+interface CodeEntryProps {
+  pending: PendingCode
+  steps: string[]
+  /** Back to step 1, with everything typed there still filled in. */
+  onBack: () => void
+}
+
+function CodeEntry({ pending, steps, onBack }: CodeEntryProps) {
   const { startSession } = useAuth()
   const [code, setCode] = useState('')
   const [notice, setNotice] = useState<string | null>(null)
-  const { pending: busy, error, run } = useAction()
+  const [invalid, setInvalid] = useState(false)
+  const codeRef = useRef<HTMLInputElement>(null)
+  const { pending: busy, error, setError, run } = useAction()
 
   function verify(e: FormEvent) {
     e.preventDefault()
+    if (code.length !== 6) {
+      setInvalid(true)
+      setError('Enter the 6-digit code from the email.')
+      codeRef.current?.focus()
+      return
+    }
     void run(async () => startSession(await api.auth.verifyCode(pending.email, code)))
   }
 
   function resend() {
     setNotice(null)
+    setInvalid(false)
     void run(async () => {
       await pending.resend()
       setCode('')
@@ -359,17 +377,13 @@ function CodeEntry({ pending, onBack }: { pending: PendingCode; onBack: () => vo
   }
 
   return (
-    <form className="form" onSubmit={verify}>
-      {pending.kind === 'verify' ? (
-        <p>
-          <strong>Confirm your email.</strong> We sent a code to <strong>{pending.email}</strong>. Enter it to finish
-          signing in.
-        </p>
-      ) : (
-        <p>
-          We sent a sign-in code to <strong>{pending.email}</strong>.
-        </p>
-      )}
+    <form className="form" onSubmit={verify} noValidate>
+      <h2>{steps[1]}</h2>
+      <Steps current={2} labels={steps} />
+      <p>
+        We sent a {pending.kind === 'verify' ? 'confirmation' : 'sign-in'} code to <strong>{pending.email}</strong>.
+        {pending.kind === 'verify' && ' Enter it to finish signing in.'}
+      </p>
       <p className="muted">
         It expires in 10 minutes. Check your spam folder if you don’t see it.
         {import.meta.env.DEV && ' (Dev: without SMTP_URL, codes are printed in the server terminal.)'}
@@ -377,29 +391,38 @@ function CodeEntry({ pending, onBack }: { pending: PendingCode; onBack: () => vo
       <label className="field">
         <span>Code</span>
         <input
+          ref={codeRef}
           className="text-input code-input"
           inputMode="numeric"
           autoComplete="one-time-code"
-          pattern="\d{6}"
           maxLength={6}
-          required
           autoFocus
+          aria-invalid={invalid || undefined}
+          aria-describedby={invalid ? 'code-error' : undefined}
           value={code}
-          onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+          onChange={(e) => {
+            setCode(e.target.value.replace(/\D/g, ''))
+            setError(null)
+            setInvalid(false)
+          }}
         />
       </label>
-      <FormError message={error} />
       {notice && <p className="muted">{notice}</p>}
-      <button type="submit" className="button" disabled={busy || code.length !== 6}>
+      <FormAction
+        errorId="code-error"
+        error={error}
+        pending={busy}
+        secondary={
+          <button type="button" className="button button-secondary" disabled={busy} onClick={resend}>
+            Resend code
+          </button>
+        }
+      >
         {busy ? 'Checking…' : pending.kind === 'verify' ? 'Confirm and sign in' : 'Sign in'}
-      </button>
-      <p className="muted">
-        <button type="button" className="link-button" disabled={busy} onClick={resend}>
-          Resend code
-        </button>
-        {' · '}
+      </FormAction>
+      <p>
         <button type="button" className="link-button" onClick={onBack}>
-          Back
+          ← Back to step 1 ({steps[0].toLowerCase()})
         </button>
       </p>
     </form>
@@ -414,6 +437,7 @@ function SignedIn({ user }: { user: AuthUser }) {
 
   return (
     <>
+      <h2>Your account</h2>
       <div className="account-card">
         {user.avatarUrl && (
           <img src={user.avatarUrl} alt="" width={48} height={48} className="avatar" referrerPolicy="no-referrer" />
@@ -428,9 +452,13 @@ function SignedIn({ user }: { user: AuthUser }) {
       </div>
       <ConnectedAccounts user={user} />
       {user.email && <PasswordSettings user={user} />}
-      <button type="button" className="button button-secondary" onClick={() => void signOut()}>
-        Sign out
-      </button>
+      {/* Kept apart from everything else so it isn't hit by accident. */}
+      <div className="account-footer">
+        <p className="muted">Signs you out on this device only. Your rankings stay saved.</p>
+        <button type="button" className="button button-secondary" onClick={() => void signOut()}>
+          Sign out
+        </button>
+      </div>
     </>
   )
 }
@@ -438,7 +466,7 @@ function SignedIn({ user }: { user: AuthUser }) {
 /** Shows how the user can sign in, and lets them link providers they haven't yet. */
 function ConnectedAccounts({ user }: { user: AuthUser }) {
   const { updateUser } = useAuth()
-  const providers = useAsync('providers', (signal) => api.auth.providers(signal))
+  const providers = useAsync('providers', (signal) => api.auth.providers(signal), { cache: true })
   const google = useAction()
   const available: AuthProviders | null = providers.status === 'success' ? providers.data : null
 
@@ -488,7 +516,10 @@ function PasswordSettings({ user }: { user: AuthUser }) {
   const [current, setCurrent] = useState('')
   const [next, setNext] = useState('')
   const [saved, setSaved] = useState(false)
-  const { pending, error, run } = useAction()
+  const [invalid, setInvalid] = useState<'current' | 'next' | null>(null)
+  const currentRef = useRef<HTMLInputElement>(null)
+  const nextRef = useRef<HTMLInputElement>(null)
+  const { pending, error, setError, run } = useAction()
 
   if (!open) {
     return (
@@ -508,8 +539,25 @@ function PasswordSettings({ user }: { user: AuthUser }) {
     )
   }
 
+  function clearError() {
+    setError(null)
+    setInvalid(null)
+  }
+
   function submit(e: FormEvent) {
     e.preventDefault()
+    const problem =
+      user.hasPassword && !current
+        ? { field: 'current' as const, message: 'Enter your current password.' }
+        : passwordProblem(next, true)
+          ? { field: 'next' as const, message: passwordProblem(next, true)!.replace('your password', 'your new password') }
+          : null
+    if (problem) {
+      setError(problem.message)
+      setInvalid(problem.field)
+      ;(problem.field === 'current' ? currentRef : nextRef).current?.focus()
+      return
+    }
     void run(async () => {
       updateUser(await api.auth.setPassword(next, user.hasPassword ? current : undefined))
       setCurrent('')
@@ -520,42 +568,66 @@ function PasswordSettings({ user }: { user: AuthUser }) {
   }
 
   return (
-    <form className="form" onSubmit={submit}>
+    <form className="form" onSubmit={submit} noValidate>
       {user.hasPassword && (
         <label className="field">
           <span>Current password</span>
           <input
+            ref={currentRef}
             type="password"
             className="text-input"
             autoComplete="current-password"
-            required
+            aria-invalid={invalid === 'current' || undefined}
+            aria-describedby={invalid === 'current' ? 'password-settings-error' : undefined}
             value={current}
-            onChange={(e) => setCurrent(e.target.value)}
+            onChange={(e) => {
+              setCurrent(e.target.value)
+              clearError()
+            }}
           />
         </label>
       )}
-      <label className="field">
-        <span>New password</span>
-        <input
-          type="password"
-          className="text-input"
-          autoComplete="new-password"
-          required
-          minLength={PASSWORD_MIN_LENGTH}
-          maxLength={128}
-          value={next}
-          onChange={(e) => setNext(e.target.value)}
-        />
-      </label>
-      <FormError message={error} />
-      <div className="row">
-        <button type="submit" className="button" disabled={pending}>
-          {pending ? 'Saving…' : 'Save password'}
-        </button>
-        <button type="button" className="button button-secondary" onClick={() => setOpen(false)}>
-          Cancel
-        </button>
+      <div className="field">
+        <label className="field">
+          <span>New password</span>
+          <input
+            ref={nextRef}
+            type="password"
+            className="text-input"
+            autoComplete="new-password"
+            maxLength={128}
+            aria-invalid={invalid === 'next' || undefined}
+            aria-describedby={describedBy('new-password-hint', invalid === 'next' && 'password-settings-error')}
+            value={next}
+            onChange={(e) => {
+              setNext(e.target.value)
+              clearError()
+            }}
+          />
+        </label>
+        <small id="new-password-hint" className="field-hint">
+          At least {PASSWORD_MIN_LENGTH} characters.
+        </small>
       </div>
+      <FormAction
+        errorId="password-settings-error"
+        error={error}
+        pending={pending}
+        secondary={
+          <button
+            type="button"
+            className="button button-secondary"
+            onClick={() => {
+              setOpen(false)
+              clearError()
+            }}
+          >
+            Cancel
+          </button>
+        }
+      >
+        {pending ? 'Saving…' : 'Save password'}
+      </FormAction>
     </form>
   )
 }

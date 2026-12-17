@@ -3,7 +3,7 @@
 // from its markup. That markup is not a contract: parsing is defensive and an unexpected page
 // just yields no results. Pages are cached for a day to keep requests to Steam rare.
 
-import { HttpError, upstreamError } from '../lib/errors';
+import { steamRateLimited, steamUnavailable } from '../lib/errors';
 import { TtlCache } from '../lib/TtlCache';
 
 const MORE_LIKE_URL = 'https://store.steampowered.com/recommended/morelike/app';
@@ -46,11 +46,11 @@ export async function getSimilarApps(appId: number): Promise<number[]> {
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
     } catch {
-      throw upstreamError('Could not reach the Steam store');
+      throw steamUnavailable(`store unreachable for app ${appId}`);
     }
-    if (res.status === 429) throw new HttpError(429, 'rate_limited', 'Steam rate limit reached, try again shortly');
+    if (res.status === 429) throw steamRateLimited();
     if (res.status >= 300 && res.status < 400) return [];
-    if (!res.ok) throw upstreamError(`Steam responded with HTTP ${res.status}`);
+    if (!res.ok) throw steamUnavailable(`HTTP ${res.status} from more-like-this for app ${appId}`);
     return parseMoreLikeThis(await res.text(), appId);
   });
 }

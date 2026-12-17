@@ -2,7 +2,7 @@ import type { GameDetails } from '@steamlo/shared'
 import type { ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { ReviewBadge } from '../components/ReviewBadge'
-import { ErrorMessage, Spinner } from '../components/Status'
+import { EmptyState, ErrorMessage, Spinner } from '../components/Status'
 import { api } from '../lib/api'
 import { useAsync } from '../lib/hooks'
 
@@ -11,7 +11,7 @@ export function GameDetail() {
   const navigate = useNavigate()
   const id = Number(appId)
   const valid = Number.isInteger(id) && id > 0
-  const game = useAsync(valid ? String(id) : null, (signal) => api.getGame(id, signal))
+  const game = useAsync(valid ? `game:${id}` : null, (signal) => api.getGame(id, signal), { cache: true })
 
   return (
     <section className="page">
@@ -23,11 +23,24 @@ export function GameDetail() {
       >
         ← Back
       </button>
-      {!valid && <p className="muted">That isn’t a valid game id.</p>}
+      {!valid && (
+        <EmptyState
+          title="We couldn’t find that game"
+          action={
+            <Link to="/" className="button">
+              Search for a game
+            </Link>
+          }
+        >
+          The link doesn’t point to a Steam game. Search for it by name instead.
+        </EmptyState>
+      )}
       {game.status === 'loading' && <Spinner label="Loading game" />}
       {game.status === 'error' && (
-        <ErrorMessage error={game.error}>
-          <Link to="/">Back to search</Link>
+        <ErrorMessage error={game.error} onRetry={game.retry}>
+          <Link to="/" className="button button-secondary">
+            Search for a game
+          </Link>
         </ErrorMessage>
       )}
       {game.status === 'success' && <GameView game={game.data} />}
@@ -47,10 +60,15 @@ function GameView({ game }: { game: GameDetails }) {
       <img src={game.headerImageUrl} alt="" className="game-header" width={460} height={215} />
       <div className="game-title-row">
         <h1>{game.name}</h1>
-        {/* Wired up once Rankings and login exist. */}
-        <button type="button" className="button" disabled title="Coming soon">
-          + Rank it
-        </button>
+        {/* Wired up once the ranking flow exists. The reason it's off is shown, not just a grey button. */}
+        <div className="rank-action">
+          <button type="button" className="button" disabled aria-describedby="rank-soon">
+            + Rank it
+          </button>
+          <small id="rank-soon" className="muted">
+            Ranking opens soon
+          </small>
+        </div>
       </div>
 
       <p className="game-price">

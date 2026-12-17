@@ -20,7 +20,7 @@ describe('password hashing', () => {
     expect(validatePassword('alllowercase')).toBe('alllowercase');
     expect(() => validatePassword('1234567')).toThrow(/at least 8/);
     expect(() => validatePassword('x'.repeat(129))).toThrow(/at most 128/);
-    expect(() => validatePassword(undefined)).toThrow(/required/);
+    expect(() => validatePassword(undefined)).toThrow(/Enter your password/);
   });
 });
 

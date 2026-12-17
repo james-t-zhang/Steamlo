@@ -1,8 +1,7 @@
 import type { TrendingGame } from '@steamlo/shared'
-import { useState } from 'react'
 import { Link } from 'react-router'
 import { api } from '../lib/api'
-import { useAsync } from '../lib/hooks'
+import { useAsync, useViewState } from '../lib/hooks'
 import { ReviewBadge } from './ReviewBadge'
 import { ErrorMessage, Spinner } from './Status'
 
@@ -13,8 +12,9 @@ const dateFormat = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'nume
 
 /** Steam's weekly most-played games, shown on the home page while not searching. */
 export function Trending() {
-  const trending = useAsync('trending', (signal) => api.getTrending(signal))
-  const [showAll, setShowAll] = useState(false)
+  const trending = useAsync('trending', (signal) => api.getTrending(signal), { cache: true })
+  // Remembered per history entry, so coming back from a game keeps the full list open.
+  const [showAll, setShowAll] = useViewState('trending-all', false)
 
   return (
     <section className="trending" aria-labelledby="trending-title">
@@ -26,10 +26,12 @@ export function Trending() {
       </div>
 
       {trending.status === 'loading' && <Spinner label="Loading trending games" />}
-      {trending.status === 'error' && <ErrorMessage error={trending.error} />}
+      {trending.status === 'error' && <ErrorMessage error={trending.error} onRetry={trending.retry} />}
       {trending.status === 'success' &&
         (trending.data.games.length === 0 ? (
-          <p className="muted">Steam’s chart is empty right now. Try again later.</p>
+          <p className="muted">
+            Steam hasn’t published this week’s chart yet. Search for a game above, or check back in a few hours.
+          </p>
         ) : (
           <>
             <ol className="trending-grid">

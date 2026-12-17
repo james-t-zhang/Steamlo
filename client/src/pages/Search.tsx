@@ -1,8 +1,8 @@
 import type { GameSearchResult } from '@steamlo/shared'
-import { Link, useSearchParams } from 'react-router'
+import { Link, useNavigationType, useSearchParams } from 'react-router'
 import { ReviewBadge } from '../components/ReviewBadge'
 import { Trending } from '../components/Trending'
-import { ErrorMessage, Spinner } from '../components/Status'
+import { EmptyState, ErrorMessage, Spinner } from '../components/Status'
 import { api } from '../lib/api'
 import { useAsync, useDebouncedValue } from '../lib/hooks'
 
@@ -14,34 +14,53 @@ export function Search() {
   const query = params.get('q') ?? ''
   const debounced = useDebouncedValue(query.trim(), 300)
   const active = debounced.length >= MIN_QUERY_LENGTH ? debounced : null
-  const search = useAsync(active, (signal) => api.searchGames(debounced, signal))
+  const search = useAsync(active && `search:${active}`, (signal) => api.searchGames(debounced, signal), { cache: true })
+  // Focus the box on a fresh visit, but not when coming back: that would jump the page to the top.
+  const returning = useNavigationType() === 'POP'
 
   return (
     <section className="page">
       <p className="hero-logo" aria-hidden="true">
         Steam<span>lo</span>
       </p>
-      <h1>Find a game</h1>
       <form className="search-form" role="search" onSubmit={(e) => e.preventDefault()}>
+        {/* The heading is the search box's visible label. */}
+        <h1>
+          <label htmlFor="game-search">Find a game</label>
+        </h1>
         <input
+          id="game-search"
           type="search"
           className="search-input"
-          placeholder="Search Steam, e.g. Hades"
-          aria-label="Search Steam games"
+          placeholder="e.g. Hades, Stardew Valley"
+          aria-describedby="game-search-hint"
           value={query}
-          autoFocus
+          autoFocus={!returning}
           maxLength={100}
           enterKeyHint="search"
           onChange={(e) => setParams(e.target.value ? { q: e.target.value } : {}, { replace: true })}
         />
+        <small id="game-search-hint" className="muted field-hint">
+          Searches the Steam store. Type at least {MIN_QUERY_LENGTH} letters.
+        </small>
       </form>
 
       {search.status === 'idle' && <Trending />}
       {search.status === 'loading' && <Spinner label="Searching" />}
-      {search.status === 'error' && <ErrorMessage error={search.error} />}
+      {search.status === 'error' && <ErrorMessage error={search.error} onRetry={search.retry} />}
       {search.status === 'success' &&
         (search.data.results.length === 0 ? (
-          <p className="muted">No games found for “{search.data.query}”.</p>
+          <EmptyState
+            title={`No games match “${search.data.query}”`}
+            action={
+              <button type="button" className="button button-secondary" onClick={() => setParams({}, { replace: true })}>
+                Clear search
+              </button>
+            }
+          >
+            Steamlo searches games sold on Steam by name. Check the spelling, try fewer words, or clear the search to
+            see what’s trending.
+          </EmptyState>
         ) : (
           <ul className="result-list">
             {search.data.results.map((game) => (

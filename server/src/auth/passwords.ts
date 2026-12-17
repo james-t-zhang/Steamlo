@@ -20,12 +20,12 @@ export const PASSWORD_MIN_LENGTH = 8;
 export const PASSWORD_MAX_LENGTH = 128;
 
 export function validatePassword(password: unknown): string {
-  if (typeof password !== 'string') throw badRequest('Password is required');
+  if (typeof password !== 'string') throw badRequest('Enter your password.');
   if (password.length < PASSWORD_MIN_LENGTH) {
-    throw badRequest(`Password must be at least ${PASSWORD_MIN_LENGTH} characters`);
+    throw badRequest(`Use at least ${PASSWORD_MIN_LENGTH} characters for your password.`);
   }
   if (password.length > PASSWORD_MAX_LENGTH) {
-    throw badRequest(`Password must be at most ${PASSWORD_MAX_LENGTH} characters`);
+    throw badRequest(`Use at most ${PASSWORD_MAX_LENGTH} characters for your password.`);
   }
   return password;
 }

@@ -17,14 +17,14 @@ const CODE_MAX_ATTEMPTS = 5;
 const CODE_RESEND_COOLDOWN_MS = 60_000;
 const EMAIL_MAX_LENGTH = 254;
 
-const invalidCredentials = () => new HttpError(401, 'invalid_credentials', 'Incorrect email or password');
-const invalidCode = () => new HttpError(400, 'invalid_code', 'That code is incorrect or has expired');
+const invalidCredentials = () => new HttpError(401, 'invalid_credentials', "That email and password don't match. Check them, or use a one-time code instead.");
+const invalidCode = () => new HttpError(400, 'invalid_code', "That code doesn't match or has expired. Check the latest email, or resend a new code.");
 
 export function normalizeEmail(value: unknown): string {
-  if (typeof value !== 'string') throw badRequest('Email is required');
+  if (typeof value !== 'string') throw badRequest('Enter your email address.');
   const email = value.trim().toLowerCase();
   if (email.length > EMAIL_MAX_LENGTH || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    throw badRequest('Enter a valid email address');
+    throw badRequest('Enter a valid email, like name@example.com.');
   }
   return email;
 }
@@ -169,7 +169,7 @@ export function createAuthService({
         const profile = await google(idToken);
         // Only trust the email for linking if Google has verified it.
         if (!profile.emailVerified) {
-          throw new HttpError(403, 'google_email_unverified', 'Your Google account’s email isn’t verified.');
+          throw new HttpError(403, 'google_email_unverified', 'Your Google account’s email isn’t verified. Verify it with Google, or sign in another way.');
         }
         return { provider, id: profile.googleId, ...profile };
       }
@@ -405,7 +405,7 @@ export function createAuthService({
       if (user.passwordHash) {
         const current = typeof currentInput === 'string' ? currentInput : '';
         if (!(await verifyPassword(user.passwordHash, current))) {
-          throw new HttpError(401, 'invalid_credentials', 'Current password is incorrect');
+          throw new HttpError(401, 'invalid_credentials', "Your current password doesn't match. Re-enter it and try again.");
         }
       }
       const [updated] = await db.$transaction([

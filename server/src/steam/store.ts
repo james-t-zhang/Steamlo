@@ -161,7 +161,7 @@ export async function getGameDetails(appId: number, cc = 'us'): Promise<GameDeta
     ]);
     const entry = raw?.[String(appId)];
     if (!entry?.success || !entry.data) {
-      throw notFound(`No Steam app with id ${appId}`);
+      throw notFound(`No Steam game has the ID ${appId}. Search for it by name instead.`);
     }
     return mapAppDetails(appId, entry.data, reviews);
   });

@@ -2,7 +2,7 @@ import type { RecommendationRow, RecommendedGame } from '@steamlo/shared'
 import { Link } from 'react-router'
 import { Carousel } from '../components/Carousel'
 import { ReviewBadge } from '../components/ReviewBadge'
-import { ErrorMessage, Spinner } from '../components/Status'
+import { EmptyState, ErrorMessage, Spinner } from '../components/Status'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/authContext'
 import { useAsync } from '../lib/hooks'
@@ -10,8 +10,10 @@ import { useAsync } from '../lib/hooks'
 /** Recommendations: "You played X => consider ..." with one sliding row per game. */
 export function ForYou() {
   const { state } = useAuth()
-  const recs = useAsync(state.status === 'signedIn' ? `recs:${state.user.id}` : null, (signal) =>
-    api.getRecommendations(signal),
+  const recs = useAsync(
+    state.status === 'signedIn' ? `recs:${state.user.id}` : null,
+    (signal) => api.getRecommendations(signal),
+    { cache: true },
   )
 
   return (
@@ -20,23 +22,33 @@ export function ForYou() {
 
       {state.status === 'loading' && <Spinner />}
       {state.status === 'signedOut' && (
-        <p className="muted">
-          <Link to="/account">Sign in</Link> to get recommendations based on the games you play.
-        </p>
+        <EmptyState
+          title="Sign in for recommendations"
+          action={
+            <Link to="/account" className="button">
+              Sign in
+            </Link>
+          }
+        >
+          Recommendations are based on the games you play and rank, so they need an account.
+        </EmptyState>
       )}
 
       {recs.status === 'loading' && <Spinner label="Finding games for you" />}
-      {recs.status === 'error' && <ErrorMessage error={recs.error} />}
+      {recs.status === 'error' && <ErrorMessage error={recs.error} onRetry={recs.retry} />}
       {recs.status === 'success' &&
         (recs.data.rows.length === 0 ? (
-          <div className="panel">
-            <h2>Nothing to go on yet</h2>
-            <p className="muted">
-              Rank a few games, or connect Steam on the <Link to="/account">Account</Link> page, and recommendations
-              will show up here. Your Steam library needs to be public: Steam → Edit Profile → Privacy Settings → Game
-              details → Public.
-            </p>
-          </div>
+          <EmptyState
+            title="Nothing to go on yet"
+            action={
+              <Link to="/account" className="button">
+                Connect Steam
+              </Link>
+            }
+          >
+            Recommendations come from games you rank or play. Connect Steam on your Account page and make your game
+            details public (Steam → Edit Profile → Privacy Settings → Game details → Public).
+          </EmptyState>
         ) : (
           <>
             <p className="recs-intro">

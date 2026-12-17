@@ -94,7 +94,7 @@ export function createSteamVerifier({ allowedOrigins, lookupProfile, now = Date.
       text = await res.text();
     } catch (err) {
       console.error('Steam OpenID verification failed:', err);
-      throw upstreamError('Could not reach Steam to verify the sign-in');
+      throw upstreamError("Steam didn't respond while confirming your sign-in. Try again in a moment.");
     }
     if (!/^is_valid:true$/m.test(text)) throw invalidLogin();
 

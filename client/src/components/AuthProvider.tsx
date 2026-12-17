@@ -2,6 +2,7 @@ import type { AuthSession, AuthUser } from '@steamlo/shared'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { api, ApiRequestError, setAuthToken } from '../lib/api'
 import { AuthContext, type AuthState } from '../lib/authContext'
+import { clearAsyncCache } from '../lib/hooks'
 
 // The session token lives in localStorage so it survives reloads.
 // (For the native apps this will move to Capacitor's Preferences storage.)
@@ -50,13 +51,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => controller.abort()
   }, [])
 
+  // Cached results (recommendations, linked accounts) depend on who's signed in: drop them on any change.
   const startSession = useCallback((session: AuthSession) => {
+    clearAsyncCache()
     writeToken(session.token)
     setAuthToken(session.token)
     setState({ status: 'signedIn', user: session.user })
   }, [])
 
-  const updateUser = useCallback((user: AuthUser) => setState({ status: 'signedIn', user }), [])
+  const updateUser = useCallback((user: AuthUser) => {
+    clearAsyncCache()
+    setState({ status: 'signedIn', user })
+  }, [])
 
   const signOut = useCallback(async () => {
     try {
@@ -64,6 +70,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       // Sign out locally even if the server can't be reached.
     }
+    clearAsyncCache()
     writeToken(null)
     setAuthToken(null)
     setState({ status: 'signedOut', user: null })

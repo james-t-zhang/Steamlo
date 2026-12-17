@@ -1,9 +1,11 @@
 import type { OwnedGamesResponse, PlayerSummary } from '@steamlo/shared'
-import { useState } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router'
+import { FormAction } from '../components/Form'
+import { describedBy } from '../lib/aria'
 import { ErrorMessage, Spinner } from '../components/Status'
 import { api } from '../lib/api'
-import { useAsync } from '../lib/hooks'
+import { useAsync, useViewState } from '../lib/hooks'
 
 interface ProfileData {
   player: PlayerSummary
@@ -22,7 +24,22 @@ export function Players() {
   const [params, setParams] = useSearchParams()
   const submitted = params.get('profile')
   const [input, setInput] = useState(submitted ?? '')
-  const profile = useAsync(submitted, (signal) => loadProfile(submitted!, signal))
+  const [error, setError] = useState<string | null>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const profile = useAsync(submitted && `profile:${submitted}`, (signal) => loadProfile(submitted!, signal), {
+    cache: true,
+  })
+
+  function submit(e: FormEvent) {
+    e.preventDefault()
+    const value = input.trim()
+    if (!value) {
+      setError('Paste a profile link, custom name or SteamID, then select Look up.')
+      inputRef.current?.focus()
+      return
+    }
+    setParams({ profile: value })
+  }
 
   return (
     <section className="page">
@@ -30,36 +47,40 @@ export function Players() {
 
       <div className="panel">
         <h2>Look up a Steam profile</h2>
-        <p className="muted">
-          Paste a profile link (steamcommunity.com/id/… or /profiles/…), a custom profile name, or a 17-digit SteamID.
-        </p>
-        <form
-          className="inline-form"
-          onSubmit={(e) => {
-            e.preventDefault()
-            const value = input.trim()
-            if (value) setParams({ profile: value })
-          }}
-        >
-          <input
-            className="search-input"
-            placeholder="https://steamcommunity.com/id/…"
-            aria-label="Steam profile"
-            value={input}
-            maxLength={200}
-            enterKeyHint="go"
-            autoCapitalize="off"
-            autoCorrect="off"
-            spellCheck={false}
-            onChange={(e) => setInput(e.target.value)}
-          />
-          <button type="submit" className="button" disabled={!input.trim()}>
+        <form className="form" onSubmit={submit} noValidate>
+          <div className="field">
+            <label htmlFor="profile-input">
+              <span>Steam profile</span>
+            </label>
+            <input
+              ref={inputRef}
+              id="profile-input"
+              className="text-input"
+              placeholder="e.g. steamcommunity.com/id/gaben"
+              aria-invalid={error ? true : undefined}
+              aria-describedby={describedBy('profile-hint', error && 'profile-error')}
+              value={input}
+              maxLength={200}
+              enterKeyHint="go"
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
+              onChange={(e) => {
+                setInput(e.target.value)
+                setError(null)
+              }}
+            />
+            <small id="profile-hint" className="field-hint">
+              A profile link (steamcommunity.com/id/… or /profiles/…), a custom profile name, or a 17-digit SteamID.
+            </small>
+          </div>
+          <FormAction errorId="profile-error" error={error} pending={false}>
             Look up
-          </button>
+          </FormAction>
         </form>
 
         {profile.status === 'loading' && <Spinner label="Loading profile" />}
-        {profile.status === 'error' && <ErrorMessage error={profile.error} />}
+        {profile.status === 'error' && <ErrorMessage error={profile.error} onRetry={profile.retry} />}
         {profile.status === 'success' && <ProfileView key={profile.data.player.steamId} {...profile.data} />}
       </div>
     </section>
@@ -75,7 +96,8 @@ function formatHours(minutes: number): string {
 }
 
 function ProfileView({ player, library }: ProfileData) {
-  const [visible, setVisible] = useState(PAGE_SIZE)
+  // Remembered per history entry, so coming back from a game keeps the expanded list.
+  const [visible, setVisible] = useViewState('library-visible', PAGE_SIZE)
 
   return (
     <div className="profile">
@@ -111,7 +133,7 @@ function ProfileView({ player, library }: ProfileData) {
             ))}
           </ul>
           {visible < library.games.length && (
-            <button type="button" className="button button-secondary" onClick={() => setVisible((v) => v + PAGE_SIZE)}>
+            <button type="button" className="button button-secondary" onClick={() => setVisible(visible + PAGE_SIZE)}>
               Show more ({library.games.length - visible} left)
             </button>
           )}

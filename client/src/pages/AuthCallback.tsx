@@ -62,7 +62,9 @@ export function AuthCallback() {
       {error ? (
         <div className="status status-error" role="alert">
           <p>{error}</p>
-          <Link to="/account">Back to Account</Link>
+          <Link to="/account" className="button">
+            Back to Account
+          </Link>
         </div>
       ) : (
         <Spinner label={`Finishing ${isRedirectProvider(provider) ? NAMES[provider] : ''} sign-in`} />

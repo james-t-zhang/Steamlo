@@ -56,7 +56,7 @@ async function request<T>(path: string, { method = 'GET', body, signal }: Reques
     })
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') throw err
-    throw new ApiRequestError(0, 'network', 'Could not reach the Steamlo server')
+    throw new ApiRequestError(0, 'network', 'Can’t reach Steamlo. Check your internet connection and try again.')
   }
 
   if (!res.ok) {
@@ -64,7 +64,7 @@ async function request<T>(path: string, { method = 'GET', body, signal }: Reques
     throw new ApiRequestError(
       res.status,
       payload?.error.code ?? 'unknown',
-      payload?.error.message ?? `Request failed (HTTP ${res.status})`,
+      payload?.error.message ?? 'Something went wrong on our end. Try again in a moment.',
     )
   }
   if (res.status === 204) return undefined as T

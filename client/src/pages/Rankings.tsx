@@ -1,5 +1,5 @@
 import { Link } from 'react-router'
-import { Spinner } from '../components/Status'
+import { EmptyState, Spinner } from '../components/Status'
 import { useAuth } from '../lib/authContext'
 
 export function Rankings() {
@@ -13,14 +13,28 @@ export function Rankings() {
       </p>
       {state.status === 'loading' && <Spinner />}
       {state.status === 'signedOut' && (
-        <p>
-          <Link to="/account">Sign in or create an account</Link> to start ranking.
-        </p>
+        <EmptyState
+          title="Sign in to start ranking"
+          action={
+            <Link to="/account" className="button">
+              Sign in or create an account
+            </Link>
+          }
+        >
+          Your rankings are saved to your account, so you need one first. It takes under a minute.
+        </EmptyState>
       )}
       {state.status === 'signedIn' && (
-        <p className="muted">
-          Signed in as {state.user.email}. Ranking is coming next. Until then, <Link to="/">search for a game</Link>.
-        </p>
+        <EmptyState
+          title="No rankings yet"
+          action={
+            <Link to="/" className="button">
+              Find a game
+            </Link>
+          }
+        >
+          Head-to-head ranking is coming next. Until then, find games you’ve played so they’re ready to rank.
+        </EmptyState>
       )}
     </section>
   )

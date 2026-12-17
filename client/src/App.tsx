@@ -1,5 +1,6 @@
 import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router'
 import { Layout } from './components/Layout'
+import { EmptyState } from './components/Status'
 import { AuthProvider } from './components/AuthProvider'
 import { Account } from './pages/Account'
 import { AuthCallback } from './pages/AuthCallback'
@@ -43,7 +44,16 @@ function NotFound() {
   return (
     <section className="page">
       <h1>Page not found</h1>
-      <Link to="/">Go to search</Link>
+      <EmptyState
+        title="This page doesn’t exist"
+        action={
+          <Link to="/" className="button">
+            Go to Home
+          </Link>
+        }
+      >
+        The link may be broken, or the page may have moved. Head home to search for a game.
+      </EmptyState>
     </section>
   )
 }

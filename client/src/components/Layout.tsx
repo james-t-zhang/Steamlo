@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
+import { useScrollRestoration } from '../lib/scroll'
 import { ErrorBoundary } from './ErrorBoundary'
 import { ThemeToggle } from './ThemeToggle'
 
@@ -59,6 +60,7 @@ function useNavIndicator(pathname: string) {
 export function Layout() {
   const { pathname } = useLocation()
   const { navRef, indicatorRef } = useNavIndicator(pathname)
+  useScrollRestoration()
 
   return (
     <div className="shell">

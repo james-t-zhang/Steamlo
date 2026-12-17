@@ -62,7 +62,7 @@ it('searches as you type and renders results', async () => {
   const user = userEvent.setup()
   render(<Root />)
 
-  const input = screen.getByRole('searchbox', { name: 'Search Steam games' })
+  const input = screen.getByRole('searchbox', { name: 'Find a game' })
   await user.type(input, 'maplestory')
 
   expect(input).toHaveProperty('value', 'maplestory')
@@ -86,7 +86,7 @@ it('shows trending games until you search', async () => {
   expect(cs.textContent).toContain('1.2M peak players')
   expect(screen.getByLabelText('Up 79 since last week')).toBeTruthy()
 
-  await user.type(screen.getByRole('searchbox', { name: 'Search Steam games' }), 'maplestory')
+  await user.type(screen.getByRole('searchbox', { name: 'Find a game' }), 'maplestory')
   await screen.findByRole('link', { name: /MapleStory/ })
   expect(screen.queryByRole('heading', { name: 'Trending on Steam' })).toBeNull()
 })

@@ -75,7 +75,7 @@ describe('AccountPanel', () => {
     await u.type(screen.getByLabelText('Password'), 'correct horse battery')
     await u.click(screen.getByRole('button', { name: 'Create account' }))
 
-    expect(await screen.findByText('Confirm your email.')).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Confirm your email' })).toBeTruthy()
     await u.type(screen.getByLabelText('Code'), '654321')
     await u.click(screen.getByRole('button', { name: 'Confirm and sign in' }))
 
@@ -96,7 +96,7 @@ describe('AccountPanel', () => {
     await u.type(screen.getByLabelText('Email'), 'player@example.com')
     await u.type(screen.getByLabelText('Password'), 'correct horse battery')
     await u.click(screen.getByRole('button', { name: 'Sign in' }))
-    expect(await screen.findByText('Confirm your email.')).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Confirm your email' })).toBeTruthy()
   })
 
   it('signs in with an emailed code and signs out again', async () => {

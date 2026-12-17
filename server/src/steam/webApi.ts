@@ -75,7 +75,7 @@ export async function resolveVanityUrl(name: string): Promise<string> {
     const raw = await getJson<{ response?: { success?: number; steamid?: string } }>(url);
     const steamId = raw.response?.steamid;
     if (raw.response?.success !== VANITY_SUCCESS || !steamId) {
-      throw notFound(`No Steam profile named "${name}"`);
+      throw notFound(`No Steam profile is named "${name}". Check the spelling, or paste the full profile link.`);
     }
     return steamId;
   });
@@ -84,7 +84,7 @@ export async function resolveVanityUrl(name: string): Promise<string> {
 /** Turns any supported profile reference into a SteamID64. */
 export async function resolveSteamId(input: string): Promise<string> {
   const ref = parseProfileRef(input);
-  if (!ref) throw badRequest('Enter a SteamID64, a Steam profile URL, or a custom profile name');
+  if (!ref) throw badRequest('Paste a Steam profile link, a custom profile name, or a 17-digit SteamID.');
   return ref.kind === 'steamId' ? ref.steamId : resolveVanityUrl(ref.name);
 }
 
@@ -102,7 +102,7 @@ export async function getPlayerSummary(steamId: string): Promise<PlayerSummary> 
     const url = webApiUrl('ISteamUser/GetPlayerSummaries/v2/', { steamids: steamId });
     const raw = await getJson<{ response?: { players?: RawPlayer[] } }>(url);
     const player = raw.response?.players?.[0];
-    if (!player?.steamid) throw notFound(`No Steam user with id ${steamId}`);
+    if (!player?.steamid) throw notFound(`No Steam user has the ID ${steamId}. Check the number, or paste the profile link instead.`);
     return {
       steamId: player.steamid,
       personaName: player.personaname ?? '',
