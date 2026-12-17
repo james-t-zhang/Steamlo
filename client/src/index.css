@@ -902,6 +902,14 @@ button {
 
 /* ---------- Theme switch ---------- */
 
+/* Theme wipe (lib/themeWipe.ts): no default cross-fade. The new theme sits on top of the old
+   snapshot and is revealed by the animated clip-path. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
 .theme-toggle {
   position: relative;
   display: inline-flex;
