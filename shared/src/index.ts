@@ -47,6 +47,107 @@ export interface TrendingResponse {
   games: TrendingGame[];
 }
 
+// ---------- Rankings ----------
+
+/**
+ * The user's first impression of a game. It decides where comparisons start, not the score:
+ * a game that beats the best games of its category keeps climbing into the next one up.
+ */
+export type RankCategory = 'liked' | 'okay' | 'disliked';
+
+/** How the game being ranked compares with another: better, worse, or about the same (a tie). */
+export type RankVerdict = 'better' | 'worse' | 'same';
+
+/** One answered head-to-head question: how the new game compares with `against`. */
+export interface RankAnswer {
+  against: number;
+  verdict: RankVerdict;
+}
+
+export interface RankGameRef {
+  appId: number;
+  name: string;
+  /** Wide header image (460x215), or '' if Steam has none. */
+  imageUrl: string;
+  /** Hours played, from the linked Steam library or typed in by the user. */
+  hours: number | null;
+}
+
+/** Where a ranked game's hours come from: the linked Steam library, or typed in by the user. */
+export type HoursSource = 'steam' | 'user';
+
+export interface RankedGame extends RankGameRef {
+  /** 1 is the favorite. Tied games have consecutive positions and the same score. */
+  position: number;
+  /** 0 to 100, relative to the user's other ranked games. Ties share a score. */
+  score: number;
+  /** Where it ended up: decides the color of its score. */
+  category: RankCategory;
+  review: string | null;
+  hoursSource: HoursSource | null;
+}
+
+export interface RankingsResponse {
+  rankings: RankedGame[];
+  /** Whether hours come from a linked Steam account (when the game is in that library). */
+  steamLinked: boolean;
+}
+
+/** POST /api/rankings: the game to rank and every comparison answered so far. */
+export interface RankRequest {
+  appId: number;
+  category: RankCategory;
+  answers: RankAnswer[];
+  /** Place an already ranked game again. Its review and hours are kept. */
+  rerank?: boolean;
+}
+
+export type RankResponse =
+  | {
+      status: 'compare';
+      game: RankGameRef;
+      /** The next game to compare with. */
+      against: RankGameRef;
+      /** This comparison's number, starting at 1. */
+      step: number;
+    }
+  | { status: 'ranked'; ranking: RankedGame };
+
+/** A played game from the linked Steam library, with what the setup filters need. */
+export interface LibraryGame {
+  appId: number;
+  name: string;
+  imageUrl: string;
+  hours: number;
+  /** ISO date of the last session, or null if Steam doesn't say. */
+  lastPlayed: string | null;
+  price: string | null;
+  /** Genre names from the game's top Steam tags, e.g. "RPG". */
+  genres: string[];
+  playModes: PlayMode[];
+  steamDeck: 'verified' | 'playable' | null;
+  fullController: boolean;
+  /** Already in the user's rankings. */
+  ranked: boolean;
+}
+
+export type PlayMode = 'single' | 'multi' | 'coop';
+
+export interface LibraryResponse {
+  /** Steam hides the library (or its playtimes) unless the profile's game details are public. */
+  private: boolean;
+  /** Played games only, most played first. */
+  games: LibraryGame[];
+  /** Genres present in `games`, most common first. */
+  genres: string[];
+}
+
+/** PATCH /api/rankings/:appId. Null clears a field; omitted fields are unchanged. */
+export interface UpdateRankingRequest {
+  review?: string | null;
+  hours?: number | null;
+}
+
 // ---------- Recommendations ----------
 
 /** Where a recommendation came from: Steamlo players with similar taste, or Steam's "More like this". */
@@ -162,6 +263,19 @@ export interface AuthUser {
   steamId: string | null;
   emailVerified: boolean;
   createdAt: string;
+  /** False until the new-account prompts (connect Steam, import library) are answered. */
+  onboardingDone: boolean;
+  /** Library ranking was started and not finished: the Rankings page offers to resume. */
+  rankSetupPending: boolean;
+  /** Skip the score screen after each game and go straight to the next. */
+  skipRankConfirmation: boolean;
+}
+
+/** PATCH /api/auth/me. Omitted fields are unchanged. */
+export interface UpdatePreferencesRequest {
+  onboardingDone?: boolean;
+  rankSetupPending?: boolean;
+  skipRankConfirmation?: boolean;
 }
 
 /** Which sign-in methods the server has configured. */

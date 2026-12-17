@@ -5,13 +5,21 @@ import type {
   AuthUser,
   GameDetails,
   GameSearchResponse,
+  LibraryResponse,
   OAuthProvider,
   OAuthRequestBodies,
   OwnedGamesResponse,
   PlayerSummary,
+  RankAnswer,
+  RankCategory,
+  RankedGame,
+  RankingsResponse,
+  RankResponse,
   RecommendationsResponse,
   ResolvedProfile,
   TrendingResponse,
+  UpdatePreferencesRequest,
+  UpdateRankingRequest,
   VerificationRequired,
 } from '@steamlo/shared'
 
@@ -36,7 +44,7 @@ export function setAuthToken(token: string | null) {
 }
 
 interface RequestOptions {
-  method?: 'GET' | 'POST' | 'PUT'
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH'
   body?: unknown
   signal?: AbortSignal
 }
@@ -78,6 +86,13 @@ export const api = {
     get<GameSearchResponse>(`/api/games/search?q=${encodeURIComponent(q)}`, signal),
   getGame: (appId: number, signal?: AbortSignal) => get<GameDetails>(`/api/games/${appId}`, signal),
   getTrending: (signal?: AbortSignal) => get<TrendingResponse>('/api/games/trending', signal),
+  getRankings: (signal?: AbortSignal) => get<RankingsResponse>('/api/rankings', signal),
+  /** One step of placing a game: send every answer so far, get the next comparison or the result. */
+  rank: (appId: number, category: RankCategory, answers: RankAnswer[], rerank = false) =>
+    request<RankResponse>('/api/rankings', { method: 'POST', body: { appId, category, answers, rerank } }),
+  getLibrary: (signal?: AbortSignal) => get<LibraryResponse>('/api/rankings/library', signal),
+  updateRanking: (appId: number, changes: UpdateRankingRequest) =>
+    request<RankedGame>(`/api/rankings/${appId}`, { method: 'PATCH', body: changes }),
   getRecommendations: (signal?: AbortSignal) => get<RecommendationsResponse>('/api/recommendations', signal),
   resolveProfile: (q: string, signal?: AbortSignal) =>
     get<ResolvedProfile>(`/api/players/resolve?q=${encodeURIComponent(q)}`, signal),
@@ -102,6 +117,8 @@ export const api = {
     verifyCode: (email: string, code: string) =>
       request<AuthSession>('/api/auth/code/verify', { method: 'POST', body: { email, code } }),
     me: (signal?: AbortSignal) => get<AuthUser>('/api/auth/me', signal),
+    updatePreferences: (changes: UpdatePreferencesRequest) =>
+      request<AuthUser>('/api/auth/me', { method: 'PATCH', body: changes }),
     signOut: () => request<void>('/api/auth/signout', { method: 'POST' }),
     setPassword: (newPassword: string, currentPassword?: string) =>
       request<AuthUser>('/api/auth/password', { method: 'PUT', body: { newPassword, currentPassword } }),

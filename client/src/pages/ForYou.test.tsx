@@ -20,6 +20,9 @@ const user: AuthUser = {
   steamId: '76561197960287930',
   emailVerified: true,
   createdAt: '2026-12-17T00:00:00.000Z',
+  onboardingDone: true,
+  rankSetupPending: false,
+  skipRankConfirmation: false,
 }
 
 const game = {

@@ -8,25 +8,31 @@ datasource db {
 }
 
 model User {
-  id              String    @id @default(cuid())
+  id                   String    @id @default(cuid())
   /// Stored trimmed and lowercased. Null for accounts created through Steam, which shares no email.
-  email           String?   @unique
+  email                String?   @unique
   /// Argon2id hash in PHC string format. Null for accounts that sign in only with codes or a provider.
-  passwordHash    String?
-  emailVerifiedAt DateTime?
-  firstName       String?
-  lastName        String?
+  passwordHash         String?
+  emailVerifiedAt      DateTime?
+  firstName            String?
+  lastName             String?
   /// Steam persona or Discord display name.
-  displayName     String?
-  avatarUrl       String?
+  displayName          String?
+  avatarUrl            String?
   /// Google's stable account id (the ID token's `sub` claim), once linked.
-  googleId        String?   @unique
+  googleId             String?   @unique
   /// SteamID64 from Steam OpenID, once linked.
-  steamId         String?   @unique
+  steamId              String?   @unique
   /// Discord user id (snowflake), once linked.
-  discordId       String?   @unique
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  discordId            String?   @unique
+  /// The new-account prompts (connect Steam, import library) were answered.
+  onboardingDone       Boolean   @default(false)
+  /// Library ranking was started and not finished, so Rankings offers to resume.
+  rankSetupPending     Boolean   @default(false)
+  /// Skip the score screen after each ranked game.
+  skipRankConfirmation Boolean   @default(false)
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
 
   sessions Session[]
   rankings Ranking[]
@@ -35,14 +41,23 @@ model User {
 /// One game in a user's ranking. The ranking is stored as an ordered list (position 1 is the
 /// user's favorite); the ranking tree is rebuilt from it on load, and scores derive from position.
 model Ranking {
-  id        String   @id @default(cuid())
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id            String       @id @default(cuid())
+  userId        String
+  user          User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   /// Steam app id.
-  appId     Int
-  position  Int
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  appId         Int
+  /// 1 is the favorite.
+  position      Int
+  /// Same tier (and score) as the game one position up: the user called them about the same.
+  tiedWithAbove Boolean      @default(false)
+  /// Liked, okay or disliked. Categories are contiguous in position order: liked games first.
+  category      RankCategory @default(okay)
+  /// The user's own review, written after ranking. Up to 2000 characters.
+  review        String?
+  /// Hours played, typed in by the user. Hours from a linked Steam library take precedence.
+  hours         Int?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
 
   @@unique([userId, appId])
   @@index([userId, position])
@@ -83,4 +98,11 @@ model EmailCode {
   createdAt  DateTime         @default(now())
 
   @@index([email, createdAt])
+}
+
+/// A first impression that decides where comparisons start (the score comes from position).
+enum RankCategory {
+  liked
+  okay
+  disliked
 }

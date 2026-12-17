@@ -38,6 +38,11 @@ export function clearAsyncCache() {
   cache.clear()
 }
 
+/** Forget cached results whose key starts with `prefix`, after changing that data. */
+export function invalidateAsync(prefix: string) {
+  for (const key of cache.keys()) if (key.startsWith(prefix)) cache.delete(key)
+}
+
 interface AsyncOptions {
   /** Reuse a result loaded in the last few minutes for the same key. Keys must then be unique app-wide. */
   cache?: boolean

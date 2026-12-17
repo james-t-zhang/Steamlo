@@ -1,4 +1,4 @@
-import type { AuthSession, AuthUser, OAuthProvider, VerificationRequired } from '@steamlo/shared';
+import type { AuthSession, AuthUser, OAuthProvider, UpdatePreferencesRequest, VerificationRequired } from '@steamlo/shared';
 import type { Db } from '../db/prisma';
 import { EmailCodePurpose, Prisma, type User } from '../generated/prisma/client';
 import { badRequest, HttpError, notConfigured } from '../lib/errors';
@@ -44,6 +44,9 @@ export function toAuthUser(user: User): AuthUser {
     steamId: user.steamId,
     emailVerified: user.emailVerifiedAt !== null,
     createdAt: user.createdAt.toISOString(),
+    onboardingDone: user.onboardingDone,
+    rankSetupPending: user.rankSetupPending,
+    skipRankConfirmation: user.skipRankConfirmation,
   };
 }
 
@@ -413,6 +416,18 @@ export function createAuthService({
         db.session.deleteMany({ where: { userId: user.id, id: { not: sessionId } } }),
       ]);
       return toAuthUser(updated);
+    },
+
+    /** Onboarding and ranking-setup flags. Only true/false values for known fields are taken. */
+    async updatePreferences(user: User, input: unknown): Promise<AuthUser> {
+      const body = (input ?? {}) as Record<string, unknown>;
+      const data: UpdatePreferencesRequest = {};
+      for (const key of ['onboardingDone', 'rankSetupPending', 'skipRankConfirmation'] as const) {
+        if (body[key] === undefined) continue;
+        if (typeof body[key] !== 'boolean') throw badRequest(`${key} must be true or false`);
+        data[key] = body[key];
+      }
+      return toAuthUser(await db.user.update({ where: { id: user.id }, data }));
     },
   };
 }

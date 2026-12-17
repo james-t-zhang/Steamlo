@@ -1,6 +1,7 @@
 import type { GameDetails } from '@steamlo/shared'
 import type { ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
+import { RankAction } from '../components/RankAction'
 import { ReviewBadge } from '../components/ReviewBadge'
 import { EmptyState, ErrorMessage, Spinner } from '../components/Status'
 import { api } from '../lib/api'
@@ -60,15 +61,7 @@ function GameView({ game }: { game: GameDetails }) {
       <img src={game.headerImageUrl} alt="" className="game-header" width={460} height={215} />
       <div className="game-title-row">
         <h1>{game.name}</h1>
-        {/* Wired up once the ranking flow exists. The reason it's off is shown, not just a grey button. */}
-        <div className="rank-action">
-          <button type="button" className="button" disabled aria-describedby="rank-soon">
-            + Rank it
-          </button>
-          <small id="rank-soon" className="muted">
-            Ranking opens soon
-          </small>
-        </div>
+        <RankAction game={game} />
       </div>
 
       <p className="game-price">

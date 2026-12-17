@@ -18,6 +18,10 @@
   --review-mixed: #b9a074;
   --review-negative: #c35c2c;
   --radius: 10px;
+  --liked: #3fb950;
+  --okay: #e3b341;
+  --disliked: #f2777a;
+  --feeling-ink: #10151b;
   --tabbar-height: 60px;
   --safe-bottom: env(safe-area-inset-bottom, 0px);
 
@@ -47,6 +51,9 @@
   --review-positive: #1a7fc1;
   --review-mixed: #8a6d2f;
   --review-negative: #b04a1c;
+  --liked: #2da44e;
+  --okay: #d4a72c;
+  --disliked: #e5534b;
 
   color-scheme: light;
 }
@@ -1357,5 +1364,989 @@ li,
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
+  }
+}
+
+/* ---------- Dialogs ---------- */
+
+/* The page stays behind the card: strongly blurred and a little darker. */
+.dialog {
+  width: min(32rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  overflow: visible;
+}
+
+.dialog::backdrop {
+  background: rgb(0 0 0 / 0.3);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  animation: backdrop-in 0.3s ease-out;
+}
+
+@keyframes backdrop-in {
+  from {
+    background: rgb(0 0 0 / 0);
+    backdrop-filter: blur(0);
+  }
+}
+
+.dialog-card {
+  position: relative;
+  display: grid;
+  gap: 0.75rem;
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  padding: 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--surface);
+  /* Cast onto the page: a tight contact shadow plus a wide soft one. */
+  box-shadow:
+    0 2px 6px rgb(0 0 0 / 0.18),
+    0 24px 60px rgb(0 0 0 / 0.35);
+}
+
+.dialog-card h2 {
+  margin: 0;
+  padding-right: 2rem;
+  font-size: 1.25rem;
+}
+
+.dialog-card p {
+  margin: 0;
+}
+
+.dialog-close {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  width: 2rem;
+  height: 2rem;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+  font-size: 1.4rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.dialog-close:hover,
+.dialog-close:focus-visible {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dialog::backdrop {
+    animation: none;
+  }
+}
+
+/* ---------- Rankings ---------- */
+
+.page-title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 1rem;
+}
+
+.page-title-row h1 {
+  margin: 0;
+}
+
+.help-button {
+  flex-shrink: 0;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 1.5px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--muted);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.help-button:hover,
+.help-button:focus-visible {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.score-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 3rem;
+  height: 3rem;
+  padding: 0 0.4rem;
+  border-radius: 12px;
+  background: var(--surface-hover);
+  border: 1.5px solid var(--border);
+  font-size: 1.35rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.ranking-list {
+  display: grid;
+  gap: 0.6rem;
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ranking-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  max-width: none;
+}
+
+.ranking-game {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.ranking-game:hover,
+.ranking-game:focus-within {
+  background: var(--surface-hover);
+}
+
+.ranking-game img,
+.ranking-noimage {
+  flex-shrink: 0;
+  width: 112px;
+  aspect-ratio: 460 / 215;
+  object-fit: cover;
+  border-radius: 6px;
+  background: var(--border);
+}
+
+.ranking-text {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.ranking-link {
+  overflow: hidden;
+  color: var(--text);
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Stretch the game link over the whole card. */
+.ranking-link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.ranking-link:focus-visible {
+  outline: none;
+}
+
+.ranking-game:has(.ranking-link:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.hours-button {
+  position: relative;
+  z-index: 1;
+  margin-left: 0.3rem;
+  font-size: inherit;
+}
+
+/* Small, but stands out: dashed and blank when empty, a solid filled note once written. */
+.review-icon {
+  --review-icon-ink: var(--accent-text);
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.review-icon-empty {
+  border: 1.5px dashed var(--border);
+  background: none;
+  color: var(--muted);
+}
+
+.review-icon-written {
+  border: 1.5px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+}
+
+.review-icon-empty:hover,
+.review-icon-empty:focus-visible {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.review-input {
+  min-height: 7rem;
+  resize: vertical;
+  font: inherit;
+}
+
+.hours-input {
+  max-width: 8rem;
+}
+
+@media (max-width: 480px) {
+  .ranking-row {
+    gap: 0.5rem;
+  }
+
+  .ranking-game img,
+  .ranking-noimage {
+    width: 72px;
+  }
+
+  .score-badge {
+    min-width: 2.5rem;
+    height: 2.5rem;
+    font-size: 1.15rem;
+  }
+}
+
+/* ---------- Ranking flow ---------- */
+
+.rank-flow {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.compare-count {
+  margin: 0;
+}
+
+.compare-choices {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.compare-choice {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0.4rem 0.4rem 0.6rem;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-weight: 700;
+  text-align: center;
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+.compare-choice:hover,
+.compare-choice:focus-visible {
+  border-color: var(--accent);
+  transform: translateY(-2px);
+}
+
+.compare-choice img,
+.compare-noimage {
+  width: 100%;
+  aspect-ratio: 460 / 215;
+  object-fit: cover;
+  border-radius: 6px;
+  background: var(--border);
+}
+
+.compare-vs {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.compare-same {
+  justify-self: center;
+}
+
+.rank-flow-nav {
+  justify-content: space-between;
+}
+
+.rank-result {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.your-score {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 600;
+}
+
+@media (max-width: 420px) {
+  .compare-choices {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---------- Score circles ---------- */
+
+/* Solid circle, colored by how the game ended up: liked, okay or disliked. */
+.score-circle {
+  display: inline-grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 50%;
+  color: var(--feeling-ink);
+  font-size: 1.1rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  box-shadow: inset 0 -2px 0 rgb(0 0 0 / 0.15);
+}
+
+.score-large {
+  width: 4.5rem;
+  height: 4.5rem;
+  font-size: 1.75rem;
+}
+
+.score-liked {
+  background: var(--liked);
+}
+
+.score-okay {
+  background: var(--okay);
+}
+
+.score-disliked {
+  background: var(--disliked);
+}
+
+/* ---------- Rankings: resume and setup ---------- */
+
+.title-action {
+  margin-left: auto;
+}
+
+.resume-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-top: 1rem;
+  padding: 0.5rem 0.5rem 0.5rem 0.9rem;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  font-size: 0.9375rem;
+}
+
+.resume-banner > span {
+  flex: 1;
+  min-width: 12rem;
+}
+
+.resume-banner .form-error {
+  flex-basis: 100%;
+}
+
+.resume-button {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 8px;
+  font-weight: 800;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.resume-yes {
+  border: 0;
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.resume-no {
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.filters {
+  display: grid;
+  gap: 0.75rem;
+  margin: 1rem 0;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.filters legend {
+  padding: 0 0.35rem;
+  font-weight: 700;
+}
+
+.filter-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: 0.75rem;
+}
+
+.chip-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.chip-label {
+  margin-right: 0.25rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.chip {
+  min-height: 2rem;
+  padding: 0 0.75rem;
+  border: 1.5px solid var(--border);
+  border-radius: 999px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.chip[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  font-weight: 700;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+}
+
+.check input {
+  width: 1.1rem;
+  height: 1.1rem;
+  accent-color: var(--accent);
+}
+
+.setup-list {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.setup-list li {
+  max-width: none;
+}
+
+.setup-game {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.setup-game:has(input:not(:checked)) {
+  opacity: 0.55;
+}
+
+.setup-game input {
+  width: 1.15rem;
+  height: 1.15rem;
+  flex-shrink: 0;
+  accent-color: var(--accent);
+}
+
+.setup-game img {
+  flex-shrink: 0;
+  width: 92px;
+  aspect-ratio: 460 / 215;
+  object-fit: cover;
+  border-radius: 6px;
+}
+
+/* The start button stays in reach however long the list is. */
+.setup-bar {
+  position: sticky;
+  bottom: calc(var(--tabbar-height) + var(--safe-bottom));
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-top: 1rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 -6px 20px rgb(0 0 0 / 0.2);
+}
+
+@media (min-width: 768px) {
+  .setup-bar {
+    bottom: 1rem;
+  }
+}
+
+/* ---------- Ranking session (full screen) ---------- */
+
+.rank-session {
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #f2f5f8;
+  overflow: hidden;
+}
+
+.rank-session[open] {
+  display: grid;
+  grid-template-rows: auto 1fr;
+}
+
+/* The page stays visible behind, heavily blurred and darkened. */
+.rank-session::backdrop {
+  background: rgb(8 11 15 / 0.55);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  animation: backdrop-in 0.3s ease-out;
+}
+
+.session-bar {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.75rem 1rem;
+  padding-top: max(0.75rem, env(safe-area-inset-top));
+}
+
+.session-progress {
+  display: grid;
+  gap: 0.3rem;
+  flex: 1;
+  max-width: 22rem;
+  font-size: 0.875rem;
+}
+
+.session-count {
+  font-weight: 700;
+}
+
+.session-step {
+  color: rgb(242 245 248 / 0.7);
+}
+
+.session-track {
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 0.18);
+}
+
+.session-track > span {
+  display: block;
+  height: 100%;
+  background: #fff;
+  transition: width 0.3s ease;
+}
+
+.session-last {
+  padding: 0.25rem 0.6rem;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.12);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.session-close {
+  margin-left: auto;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 1px solid rgb(255 255 255 / 0.25);
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.08);
+  color: #fff;
+  font-size: 1.6rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.session-close:hover,
+.session-close:focus-visible {
+  background: rgb(255 255 255 / 0.2);
+}
+
+.session-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 1rem;
+  min-height: 0;
+  padding: 1rem;
+}
+
+.session-stage h2 {
+  margin: 0;
+  text-align: center;
+}
+
+.session-stage .muted,
+.rank-session .muted {
+  color: rgb(242 245 248 / 0.65);
+}
+
+/* The game "icon": art, a divider, then title and details. */
+.session-card {
+  display: grid;
+  width: 100%;
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 0.12);
+  border-radius: 20px;
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+}
+
+.session-card img,
+.session-noimage {
+  display: block;
+  width: 100%;
+  aspect-ratio: 460 / 215;
+  object-fit: cover;
+  background: var(--border);
+  border-bottom: 2px solid var(--border);
+  pointer-events: none;
+}
+
+.session-card-body {
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.75rem 1rem 0.9rem;
+}
+
+.session-card-title {
+  font-weight: 700;
+  font-size: 1.05rem;
+}
+
+.session-card-meta {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+/* Step 1: sort. Each feeling glows from its own edge; the one the card is over brightens. */
+.sort-stage {
+  overflow: hidden;
+}
+
+.sort-zone {
+  isolation: isolate;
+  position: absolute;
+  display: flex;
+  padding: 1.5rem;
+  border: 0;
+  background: none;
+  color: rgb(242 245 248 / 0.8);
+  font: inherit;
+  font-size: clamp(1.4rem, 4vw, 2.6rem);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  opacity: 0.55;
+  transition: opacity 0.2s ease;
+}
+
+.sort-zone::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  transition: opacity 0.2s ease;
+}
+
+.sort-zone > span {
+  transition: transform 0.2s ease;
+}
+
+.sort-disliked {
+  inset: 0 auto 0 0;
+  width: 38%;
+  align-items: center;
+  justify-content: flex-start;
+}
+
+.sort-disliked::before {
+  background: radial-gradient(ellipse 80% 60% at 0% 45%, var(--disliked), transparent 70%);
+}
+
+.sort-liked {
+  inset: 0 0 0 auto;
+  width: 38%;
+  align-items: center;
+  justify-content: flex-end;
+  text-align: right;
+}
+
+.sort-liked::before {
+  background: radial-gradient(ellipse 80% 60% at 100% 45%, var(--liked), transparent 70%);
+}
+
+.sort-okay {
+  inset: auto 20% 0;
+  height: 30%;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.sort-okay::before {
+  background: radial-gradient(ellipse 60% 90% at 50% 100%, var(--okay), transparent 70%);
+}
+
+.sort-zone:hover,
+.sort-zone:focus-visible,
+.sort-stage[data-zone='disliked'] .sort-disliked,
+.sort-stage[data-zone='liked'] .sort-liked,
+.sort-stage[data-zone='okay'] .sort-okay {
+  opacity: 1;
+  color: #fff;
+}
+
+.sort-stage[data-zone='disliked'] .sort-disliked > span,
+.sort-stage[data-zone='liked'] .sort-liked > span,
+.sort-stage[data-zone='okay'] .sort-okay > span {
+  transform: scale(1.08);
+}
+
+.sort-hint {
+  position: relative;
+  z-index: 1;
+  margin: 0 0 -0.5rem;
+  max-width: 22rem;
+  color: rgb(242 245 248 / 0.7);
+  font-size: 0.875rem;
+  text-align: center;
+}
+
+.sort-card {
+  position: relative;
+  z-index: 2;
+  width: min(17rem, 62vw);
+  border-radius: 20px;
+  box-shadow:
+    0 4px 10px rgb(0 0 0 / 0.3),
+    0 30px 70px rgb(0 0 0 / 0.45);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  transition: transform 0.3s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.sort-card.dragging {
+  cursor: grabbing;
+  transition: none;
+}
+
+.sort-card:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 4px;
+}
+
+/* Step 2: compare. The game being ranked is on the right. */
+.compare-title {
+  font-size: 1.1rem;
+}
+
+.compare-sides {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: clamp(0.75rem, 3vw, 2.5rem);
+  width: min(46rem, 100%);
+}
+
+.compare-side {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 0.9rem;
+  padding: clamp(0.5rem, 2vw, 1.25rem);
+  border: 1px solid transparent;
+  border-radius: 24px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.compare-side::before {
+  content: '';
+  position: absolute;
+  inset: -2rem;
+  z-index: -1;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+/* Glows start at the outer edge of each side. */
+.compare-worse::before {
+  background: radial-gradient(ellipse 70% 65% at 0% 50%, var(--disliked), transparent 72%);
+}
+
+.compare-better::before {
+  background: radial-gradient(ellipse 70% 65% at 100% 50%, var(--liked), transparent 72%);
+}
+
+.compare-side:hover::before,
+.compare-side:focus-visible::before {
+  opacity: 0.85;
+}
+
+.compare-side:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+
+.compare-side .session-card {
+  max-width: 17rem;
+  transition: transform 0.2s ease;
+}
+
+.compare-side:hover .session-card,
+.compare-side:focus-visible .session-card {
+  transform: translateY(-3px);
+}
+
+.compare-caption {
+  max-width: 17rem;
+  color: rgb(242 245 248 / 0.6);
+  font-size: 0.9375rem;
+  line-height: 1.35;
+  text-align: center;
+  transition: color 0.2s ease;
+}
+
+.compare-side:hover .compare-caption,
+.compare-side:focus-visible .compare-caption {
+  color: #fff;
+}
+
+.compare-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.rank-session .button-secondary {
+  border-color: rgb(255 255 255 / 0.3);
+  background: rgb(255 255 255 / 0.08);
+  color: #fff;
+}
+
+.rank-session .status-error {
+  max-width: 30rem;
+}
+
+/* Step 3: the score. */
+.result-card {
+  position: relative;
+  width: min(19rem, 80vw);
+}
+
+.result-card .score-circle {
+  position: absolute;
+  top: -1.25rem;
+  right: -1.25rem;
+  border: 4px solid rgb(8 11 15 / 0.8);
+}
+
+.result-stage .link-button {
+  color: #fff;
+}
+
+.result-actions {
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+}
+
+.result-actions .check {
+  font-size: 0.9375rem;
+}
+
+.done-stage p {
+  text-align: center;
+}
+
+@media (max-width: 480px) {
+  .compare-caption {
+    font-size: 0.8125rem;
+  }
+
+  .session-card-body {
+    padding: 0.5rem 0.6rem 0.6rem;
+  }
+
+  .session-card-title {
+    font-size: 0.9375rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rank-session::backdrop {
+    animation: none;
+  }
+
+  .sort-card,
+  .compare-side .session-card {
+    transition: none;
   }
 }

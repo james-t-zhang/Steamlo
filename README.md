@@ -1,6 +1,6 @@
 # Steamlo
 
-A Steam game ranking app. Instead of assigning scores by hand, you answer head-to-head questions ("Which do you prefer?") and Steamlo places each game in your personal ranking, scored from 0.0 to 10.0.
+A Steam game ranking app. Instead of assigning scores by hand, you answer head-to-head questions ("Which do you prefer?") and Steamlo places each game in your personal ranking, scored from 0 to 100.
 
 Built as a responsive web app (desktop and mobile) designed to be wrapped as a native iOS and Android app.
 
@@ -10,19 +10,20 @@ Built as a responsive web app (desktop and mobile) designed to be wrapped as a n
 - **Steam game lookup**: search the Steam store and view price, Steam review rating, genres, screenshots and more.
 - **Accounts**: several ways in. Email and password (confirmed with an emailed code), a passwordless 6-digit email code, or continue with Google, Steam or Discord. Providers can be linked to one account from the Account page.
 - **For You**: recommendations for each game you play. Steamlo players who rank that game in their top 10 have similar taste, so the games they most often share are recommended first; Steam's "More like this" fills the rest of each sliding row. Until you rank games, your most played Steam games are used.
+- **Library setup**: new accounts are offered to connect Steam and import their library. Rankings Setup filters played games by hours, last played, genre, play mode, Steam Deck and controller support, then ranks them one after another. Leaving midway offers to resume from the Rankings page.
 - **Players**: look up any public Steam profile and its game library.
-- [WIP] **Game ranking**: rank your games with comparisons; scores are derived from rank position.
+- **Game ranking**: drag a game to "I liked it", "It was okay" or "I disliked it", then answer a few head-to-head questions (or call two games about the same, which ties them). Scores run from 100 for your favorite to 0 for your least favorite, so they describe your taste, not the game's general reception. Each ranked game can have your review and hours played (from Steam when linked, or typed in).
 
 ## Roadmap
 
 - [x] Project setup (npm workspaces, Vite, Express, TypeScript)
 - [x] Steam API integration (store search, game details, player and library endpoints)
 - [x] Game search page and game detail page
-- [ ] BST ranking algorithm
+- [x] BST ranking algorithm
 - [x] Database (Prisma + PostgreSQL)
 - [x] Accounts: email + password with email verification, passwordless email codes, Google, Steam and Discord sign-in with account linking, Account page
-- [ ] Rankings page with comparison flow
-- [ ] Import your library from the linked Steam account
+- [x] Rankings page with comparison flow, reviews and hours played
+- [x] Import your library from the linked Steam account (Rankings Setup)
 - [x] Recommendations (For You): games loved by players with similar rankings, filled in from Steam's "More like this"
 - [ ] Deployment
 - [ ] iOS and Android builds (Capacitor)
@@ -47,6 +48,15 @@ steamlo/
 ```
 
 The client never calls Steam directly. The server keeps the API key secret, caches Steam responses, and normalizes Steam's loosely structured data into typed responses.
+
+### How ranking works
+
+People can't reliably say a game "is a 73", but they can say which of two games they like more. So a ranking is a binary search tree ordered by preference (`server/src/models/RankingTree.ts`), and placing a new game is a walk down it: each node asks "better or worse than this?" and the answer picks a subtree. That's binary search with the user as the comparison function, so placing a game among *n* takes about log₂ *n* questions (7 for 100 games).
+
+- **Always balanced.** A tree grown by inserting games one at a time would degrade into a list (someone who ranks their favorites first would answer *n* questions, not log *n*). Only the ordered list is stored; the tree is rebuilt perfectly balanced from it on each request, which costs O(*n*) but keeps every walk at minimum depth. A sorted array with binary search would ask the same questions; the tree makes the structure of the questions explicit.
+- **Stateless.** The client sends every answer so far with each step and the server replays them, so there's no half-finished state on the server. If the ranking changed in between (another tab), the replay doesn't match and the user is asked to start over instead of corrupting positions. The final insert re-checks inside a transaction.
+- **Categories guide, they don't cap.** Liked, okay and disliked games sit in that order, and the tree is first built over the chosen category only, so fewer questions are needed. If the game beats the best of its category, it's compared with the worst game of the category above and keeps climbing if it wins (the same going down), so a hasty first impression is corrected by the comparisons instead of trapping the game.
+- **Ties.** "About the same" stops the walk and places the game in the same tier. Scores are spread evenly across tiers from 100 to 0 and rounded, so tied games share a score.
 
 ### How accounts are secured
 
@@ -110,6 +120,10 @@ All errors use the shape `{ "error": { "code": string, "message": string } }`.
 | --- | --- | --- |
 | GET | `/api/health` | Server status and whether a Steam API key is configured |
 | GET | `/api/games/search?q=<name>&cc=<country>` | Search the Steam store. `cc` is optional (default `us`) and sets the currency. |
+| GET 🔒 | `/api/rankings` | Your ranked games, best first, with scores, reviews and hours |
+| POST 🔒 | `/api/rankings` | Body `{ appId, category: liked \| okay \| disliked, answers: [{ against, verdict: better \| worse \| same }], rerank? }`. Returns the next comparison (`status: compare`, with step and maximum steps) or, once placed, saves it (`201`, `status: ranked`). `409` if the ranking changed mid-way. |
+| GET 🔒 | `/api/rankings/library` | Played games from the linked Steam library, with genres, play modes, Steam Deck and controller support for filtering. `409` if Steam isn't linked. |
+| PATCH 🔒 | `/api/rankings/:appId` | Body `{ review?, hours? }`; `null` clears a field |
 | GET 🔒 | `/api/recommendations?cc=<country>` | One row per game you played (top ranked, or most played on Steam), with community picks first and Steam fill-ins |
 | GET | `/api/games/trending?cc=<country>` | Steam's weekly most-played games (official chart), games only, with rank change and peak players. Cached for an hour. |
 | GET | `/api/games/:appId?cc=<country>` | Store details for one app |
@@ -130,6 +144,7 @@ All errors use the shape `{ "error": { "code": string, "message": string } }`.
 | POST | `/api/auth/code` | `{ email }` | Email a 6-digit sign-in code |
 | POST | `/api/auth/code/verify` | `{ email, code }` | Sign in with a code (creates the account if new, confirms a pending sign-up) |
 | GET 🔒 | `/api/auth/me` | | The signed-in user |
+| PATCH 🔒 | `/api/auth/me` | `{ onboardingDone?, rankSetupPending?, skipRankConfirmation? }` | Save onboarding and ranking preferences |
 | POST 🔒 | `/api/auth/{google,steam,discord}/link` | same as sign-in | Link that provider to the signed-in account |
 | PUT 🔒 | `/api/auth/password` | `{ newPassword, currentPassword? }` | Add or change the password |
 | POST 🔒 | `/api/auth/signout` | | End this session |

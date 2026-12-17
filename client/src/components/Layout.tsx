@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
+import { Onboarding } from './Onboarding'
 import { useScrollRestoration } from '../lib/scroll'
 import { ErrorBoundary } from './ErrorBoundary'
 import { ThemeToggle } from './ThemeToggle'
@@ -86,6 +87,7 @@ export function Layout() {
           <Outlet />
         </ErrorBoundary>
       </main>
+      <Onboarding />
     </div>
   )
 }

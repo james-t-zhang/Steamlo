@@ -20,6 +20,9 @@ const user: AuthUser = {
   steamId: null,
   emailVerified: true,
   createdAt: '2026-12-16T00:00:00.000Z',
+  onboardingDone: true,
+  rankSetupPending: false,
+  skipRankConfirmation: false,
 }
 const session: AuthSession = { token: 't'.repeat(43), expiresAt: '2027-01-15T00:00:00.000Z', user }
 

@@ -7,6 +7,7 @@ import { AuthCallback } from './pages/AuthCallback'
 import { ForYou } from './pages/ForYou'
 import { GameDetail } from './pages/GameDetail'
 import { Rankings } from './pages/Rankings'
+import { RankSetup } from './pages/RankSetup'
 import { Search } from './pages/Search'
 import { Players } from './pages/Players'
 
@@ -28,6 +29,7 @@ export default function App() {
         <Route index element={<Search />} />
         <Route path="games/:appId" element={<GameDetail />} />
         <Route path="rankings" element={<Rankings />} />
+        <Route path="rankings/setup" element={<RankSetup />} />
         <Route path="for-you" element={<ForYou />} />
         <Route path="players" element={<Players />} />
         <Route path="account" element={<Account />} />

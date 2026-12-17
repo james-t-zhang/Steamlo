@@ -19,11 +19,18 @@ export interface RawStoreItem {
   visible?: boolean;
   is_free?: boolean;
   assets?: { asset_url_format?: string; small_capsule?: string; header?: string };
-  platforms?: { windows?: boolean; mac?: boolean; steamos_linux?: boolean };
+  platforms?: { windows?: boolean; mac?: boolean; steamos_linux?: boolean; steam_deck_compat_category?: number };
   reviews?: {
     summary_filtered?: { review_count?: number; percent_positive?: number; review_score_label?: string };
   };
   best_purchase_option?: { formatted_final_price?: string };
+  /** With `tags` requested: top user tags, most voted first. */
+  tagids?: number[];
+  categories?: {
+    supported_player_categoryids?: number[];
+    feature_categoryids?: number[];
+    controller_categoryids?: number[];
+  };
 }
 
 interface StoreItemsResponse {
@@ -91,15 +98,24 @@ export async function searchStore(term: string, cc: string): Promise<GameSearchR
 /** Ids per GetItems request, to keep URLs a sane length. */
 const ITEMS_PER_REQUEST = 100;
 
+export interface StoreItemOptions {
+  /** Also fetch tags and categories (play modes, controller support). */
+  tags?: boolean;
+}
+
 /** Store listings for many apps, keyed by app id. Unknown or region-locked apps are absent. */
-export async function getStoreItems(appIds: number[], cc: string): Promise<Map<number, RawStoreItem>> {
+export async function getStoreItems(
+  appIds: number[],
+  cc: string,
+  options: StoreItemOptions = {},
+): Promise<Map<number, RawStoreItem>> {
   const batches: number[][] = [];
   for (let i = 0; i < appIds.length; i += ITEMS_PER_REQUEST) batches.push(appIds.slice(i, i + ITEMS_PER_REQUEST));
-  const results = await Promise.all(batches.map((batch) => getStoreItemBatch(batch, cc)));
+  const results = await Promise.all(batches.map((batch) => getStoreItemBatch(batch, cc, options)));
   return new Map(results.flatMap((map) => [...map]));
 }
 
-async function getStoreItemBatch(appIds: number[], cc: string): Promise<Map<number, RawStoreItem>> {
+async function getStoreItemBatch(appIds: number[], cc: string, options: StoreItemOptions): Promise<Map<number, RawStoreItem>> {
   const url = serviceUrl('IStoreBrowseService/GetItems/v1/', {
     ids: appIds.map((appid) => ({ appid })),
     context: context(cc),
@@ -108,6 +124,7 @@ async function getStoreItemBatch(appIds: number[], cc: string): Promise<Map<numb
       include_platforms: true,
       include_reviews: true,
       include_all_purchase_options: true,
+      ...(options.tags && { include_tag_count: 20, include_basic_info: true }),
     },
   });
   const raw = await getJson<StoreItemsResponse>(url);

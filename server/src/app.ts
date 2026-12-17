@@ -12,7 +12,9 @@ import { HttpError } from './lib/errors';
 import { authRouter } from './routes/auth';
 import { gamesRouter } from './routes/games';
 import { playersRouter } from './routes/players';
+import { rankingsRouter } from './routes/rankings';
 import { recommendationsRouter } from './routes/recommendations';
+import { createRankingService } from './rankings/service';
 import { createRecommender } from './recommendations/recommender';
 import { getPlayerSummary } from './steam/webApi';
 
@@ -100,6 +102,7 @@ export function createApp(options: AppOptions = {}) {
   );
   app.use('/api/games', gamesRouter);
   app.use('/api/players', playersRouter);
+  app.use('/api/rankings', rankingsRouter(auth, createRankingService(db)));
   app.use('/api/recommendations', recommendationsRouter(auth, createRecommender(db)));
 
   app.use('/api', (_req, res) => {
