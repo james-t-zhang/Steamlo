@@ -3,8 +3,10 @@ import type {
   AuthProviders,
   AuthSession,
   AuthUser,
+  BrowseResponse,
   GameDetails,
   GameSearchResponse,
+  Genre,
   LibraryResponse,
   OAuthProvider,
   OAuthRequestBodies,
@@ -38,9 +40,11 @@ export class ApiRequestError extends Error {
 }
 
 /** Session token sent with every request. Managed by AuthProvider. */
-let authToken: string | null = null
+// Kept in hot-reload data too, or editing this file in dev drops the token while the app still looks signed in.
+let authToken: string | null = (import.meta.hot?.data.authToken as string | null | undefined) ?? null
 export function setAuthToken(token: string | null) {
   authToken = token
+  if (import.meta.hot) import.meta.hot.data.authToken = token
 }
 
 interface RequestOptions {
@@ -94,6 +98,9 @@ export const api = {
   updateRanking: (appId: number, changes: UpdateRankingRequest) =>
     request<RankedGame>(`/api/rankings/${appId}`, { method: 'PATCH', body: changes }),
   getRecommendations: (signal?: AbortSignal) => get<RecommendationsResponse>('/api/recommendations', signal),
+  /** Rising games, or with genres, the most popular games in any of them. */
+  browse: (genres: Genre[], signal?: AbortSignal) =>
+    get<BrowseResponse>(genres.length > 0 ? `/api/games/browse?genres=${encodeURIComponent(genres.join(','))}` : '/api/games/browse', signal),
   resolveProfile: (q: string, signal?: AbortSignal) =>
     get<ResolvedProfile>(`/api/players/resolve?q=${encodeURIComponent(q)}`, signal),
   getPlayer: (steamId: string, signal?: AbortSignal) => get<PlayerSummary>(`/api/players/${steamId}`, signal),

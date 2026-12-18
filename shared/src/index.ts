@@ -150,26 +150,89 @@ export interface UpdateRankingRequest {
 
 // ---------- Recommendations ----------
 
-/** Where a recommendation came from: Steamlo players with similar taste, or Steam's "More like this". */
-export type RecommendationSource = 'community' | 'steam';
+/** Steam tags that work as genres: the genre filter chips, and what genre suggestions are made from. */
+export type Genre =
+  | 'Action'
+  | 'Adventure'
+  | 'RPG'
+  | 'Strategy'
+  | 'Simulation'
+  | 'Casual'
+  | 'Puzzle'
+  | 'Platformer'
+  | 'Shooter'
+  | 'Roguelike'
+  | 'Survival'
+  | 'Horror'
+  | 'Open World'
+  | 'Sandbox'
+  | 'Racing'
+  | 'Sports'
+  | 'Fighting'
+  | 'Card Game'
+  | 'Visual Novel'
+  | 'Rhythm'
+  | 'Metroidvania'
+  | 'MMORPG'
+  | 'Tower Defense'
+  | 'Indie';
+
+/**
+ * Where a recommendation came from: Steamlo players with similar taste, Steam's "More like this",
+ * or popular games sharing a genre (when there's too little to go on for the others).
+ */
+export type RecommendationSource = 'community' | 'steam' | 'genre';
 
 export interface RecommendedGame extends GameSearchResult {
   headerImageUrl: string;
   source: RecommendationSource;
-  /** For community picks: how many similar players rank it near the top. Null for Steam picks. */
+  /** For community picks: how many similar players rank it near the top. Null otherwise. */
   fans: number | null;
 }
 
-/** "You played X => consider ..." */
+/** "Because you play X: consider ..." */
 export interface RecommendationRow {
   game: { appId: number; name: string; imageUrl: string };
+  /** Set when the row is (partly) filled by genre because the game had few close matches. */
+  genre: Genre | null;
   recommendations: RecommendedGame[];
+}
+
+/** "Discover": a genre unlike the ones the user mostly plays. */
+export interface DiscoverRow {
+  genre: Genre;
+  /** The user's most played genre that this one contrasts with. */
+  insteadOf: Genre;
+  games: RecommendedGame[];
 }
 
 export interface RecommendationsResponse {
   /** What "games you played" were taken from. Null when there was nothing to go on. */
   basedOn: 'rankings' | 'library' | null;
   rows: RecommendationRow[];
+  discover: DiscoverRow[];
+}
+
+/** A game drawing noticeably more players than it did a day earlier. */
+export interface RisingGame extends GameSearchResult {
+  headerImageUrl: string;
+  /** Players in game at the latest count, or the week's peak for chart-based results. Null by genre. */
+  players: number | null;
+  /** Players now relative to a day ago, e.g. 2.5 for +150%. Null for chart-based results. */
+  growth: number | null;
+}
+
+export interface BrowseResponse {
+  /**
+   * rising: games gaining players fastest, from Steamlo's hourly player counts.
+   * chart: until there's a day of counts, the biggest climbers on Steam's weekly most-played chart.
+   * genre: popular games in the chosen genres.
+   */
+  mode: 'rising' | 'chart' | 'genre';
+  updatedAt: string;
+  games: RisingGame[];
+  /** Every genre that can be filtered by. */
+  genres: Genre[];
 }
 
 export interface Screenshot {

@@ -25,7 +25,7 @@ import {
   type RankEntry,
 } from '../models/RankingTree';
 import { assetUrl, getStoreItems, mapStoreSearchItem, type RawStoreItem } from '../steam/storeService';
-import { GENRE_TAGS, getTagNames } from '../steam/tags';
+import { genresOf, getTagNames } from '../steam/tags';
 import { getOwnedGames } from '../steam/webApi';
 
 export const REVIEW_MAX_LENGTH = 2000;
@@ -276,7 +276,6 @@ export function createRankingService(db: Db) {
       getTagNames().catch(() => new Map<number, string>()),
     ]);
     const rankedIds = new Set(ranked.map((r) => r.appId));
-    const genreSet = new Set(GENRE_TAGS);
     const genreCounts = new Map<string, number>();
 
     const games: LibraryGame[] = [];
@@ -284,7 +283,7 @@ export function createRankingService(db: Db) {
       const item = items.get(g.appId);
       // Only games can be ranked: skip tools, soundtracks and delisted apps.
       if (!item || !mapStoreSearchItem(item)) continue;
-      const genres = (item.tagids ?? []).map((id) => tagNames.get(id)).filter((n): n is string => !!n && genreSet.has(n));
+      const genres = genresOf(item.tagids, tagNames);
       genres.forEach((name) => genreCounts.set(name, (genreCounts.get(name) ?? 0) + 1));
       const players = item.categories?.supported_player_categoryids ?? [];
       const deck = item.platforms?.steam_deck_compat_category;

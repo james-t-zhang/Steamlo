@@ -5,7 +5,9 @@ import { createApp } from '../src/app';
 import { hashToken, newSessionToken } from '../src/auth/tokens';
 import { config } from '../src/config';
 import { db } from '../src/db/prisma';
+import { CONTRASTS, clearGenreCaches, discoverGenres } from '../src/recommendations/genres';
 import { clearSimilarCaches, parseMoreLikeThis } from '../src/steam/similar';
+import { clearTagCache } from '../src/steam/tags';
 import { clearWebApiCaches } from '../src/steam/webApi';
 import { isGetItemsUrl, mockFetch } from './helpers';
 
@@ -19,6 +21,26 @@ const APEX = 1172470;
 const ROB_RUN = 4262460;
 const WALLPAPER = 431960; // software, never recommended
 const OBSCURE = 999999;
+const MAPLE = 216150;
+const SILKSONG = 1030300;
+const ELDEN = 1245620;
+const PORTAL = 620;
+const DDLC = 698780;
+const BALATRO = 2379780;
+
+// Steam tag ids (made up) and which games carry them, most voted first.
+const TAG_IDS = { Platformer: 1, RPG: 2, Puzzle: 4, 'Visual Novel': 5, 'Card Game': 6 } as const;
+const TAGS: Record<number, number[]> = { [MAPLE]: [TAG_IDS.Platformer, TAG_IDS.RPG] };
+/** Popular games per tag, as IStoreQueryService/Query returns them. */
+const POPULAR: Record<number, number[]> = {
+  [TAG_IDS.Platformer]: [MAPLE, SILKSONG],
+  [TAG_IDS.RPG]: [ELDEN, MAPLE],
+  [TAG_IDS.Puzzle]: [PORTAL],
+  [TAG_IDS['Visual Novel']]: [DDLC],
+  [TAG_IDS['Card Game']]: [BALATRO],
+};
+/** Percent positive; Discover skips games under 80. */
+const POSITIVE: Record<number, number> = { [PORTAL]: 98, [DDLC]: 60, [BALATRO]: 97, [SILKSONG]: 90, [ELDEN]: 93 };
 
 const NAMES: Record<number, string> = {
   [CS2]: 'Counter-Strike 2',
@@ -28,6 +50,12 @@ const NAMES: Record<number, string> = {
   [ROB_RUN]: 'ROB RUN',
   [WALLPAPER]: 'Wallpaper Engine',
   [OBSCURE]: 'Obscure Gem',
+  [MAPLE]: 'MapleStory',
+  [SILKSONG]: 'Hollow Knight: Silksong',
+  [ELDEN]: 'ELDEN RING',
+  [PORTAL]: 'Portal',
+  [DDLC]: 'Doki Doki Literature Club',
+  [BALATRO]: 'Balatro',
 };
 
 const storeItem = (id: number) => ({
@@ -37,6 +65,10 @@ const storeItem = (id: number) => ({
   visible: true,
   assets: { asset_url_format: `steam/apps/${id}/\${FILENAME}`, small_capsule: 'capsule.jpg', header: 'header.jpg' },
   best_purchase_option: { formatted_final_price: '$9.99' },
+  tagids: TAGS[id],
+  reviews: POSITIVE[id]
+    ? { summary_filtered: { review_count: 500, percent_positive: POSITIVE[id], review_score_label: 'Positive' } }
+    : undefined,
 });
 
 /** Steam's "More like this" page markup, reduced to what the parser reads. */
@@ -60,6 +92,14 @@ function mockSteam({ steamDown = false, ownedGames = [] as object[] } = {}) {
     }
     const more = url.pathname.match(/^\/recommended\/morelike\/app\/(\d+)\/$/);
     if (more) return steamDown ? { status: 503, body: 'down' } : { body: moreLikePage(Number(more[1]), similar[Number(more[1])] ?? []) };
+    if (url.pathname === '/IStoreService/GetTagList/v1/') {
+      return { body: { response: { tags: Object.entries(TAG_IDS).map(([name, tagid]) => ({ tagid, name })) } } };
+    }
+    if (url.pathname === '/IStoreQueryService/Query/v1/') {
+      const input = JSON.parse(url.searchParams.get('input_json')!) as { query: { filters: { tagids_must_match: { tagids: number[] }[] } } };
+      const ids = input.query.filters.tagids_must_match[0]!.tagids.flatMap((t) => POPULAR[t] ?? []);
+      return { body: { response: { store_items: ids.map(storeItem) } } };
+    }
     if (url.pathname === '/IPlayerService/GetOwnedGames/v1/') return { body: { response: { game_count: ownedGames.length, games: ownedGames } } };
     return undefined;
   });
@@ -87,6 +127,30 @@ async function signedIn(rankedAppIds: number[] = [], steamId: string | null = nu
 const getRecs = (token: string) => request(app).get('/api/recommendations').set('Authorization', `Bearer ${token}`);
 const row = (body: RecommendationsResponse, appId: number) => body.rows.find((r) => r.game.appId === appId);
 
+describe('discoverGenres', () => {
+  it('skips genres the user already plays and pairs each pick with what it contrasts', () => {
+    // 10 games: shooters dominate, puzzles are 3 of 10 (played), card games 1 of 10 (not).
+    const picks = discoverGenres(
+      [
+        ['Shooter', 8],
+        ['Puzzle', 3],
+        ['Card Game', 1],
+      ],
+      10,
+    );
+    expect(picks.slice(0, 3)).toEqual([
+      { genre: 'Visual Novel', insteadOf: 'Shooter' },
+      { genre: 'Card Game', insteadOf: 'Shooter' },
+      { genre: 'Simulation', insteadOf: 'Shooter' },
+    ]);
+    expect(picks.some((p) => p.genre === 'Puzzle' || p.genre === 'Shooter')).toBe(false);
+  });
+
+  it('never contrasts a genre with itself', () => {
+    for (const [genre, contrasts] of Object.entries(CONTRASTS)) expect(contrasts).not.toContain(genre);
+  });
+});
+
 describe('parseMoreLikeThis', () => {
   it('reads released games in order, without the game itself, duplicates or upcoming games', () => {
     const html = moreLikePage(CS2, [DEADLOCK, APEX, DEADLOCK, CS2], [ROB_RUN]);
@@ -103,6 +167,8 @@ describe.skipIf(!hasDb)('GET /api/recommendations', () => {
   beforeEach(async () => {
     clearSimilarCaches();
     clearWebApiCaches();
+    clearTagCache();
+    clearGenreCaches();
     await db.$executeRawUnsafe('TRUNCATE "Session", "EmailCode", "Ranking", "User" CASCADE');
   });
   afterEach(() => {
@@ -171,7 +237,32 @@ describe.skipIf(!hasDb)('GET /api/recommendations', () => {
   it('returns nothing to go on without rankings or a linked library', async () => {
     mockSteam();
     const res = await getRecs(await signedIn());
-    expect(res.body).toEqual({ basedOn: null, rows: [] });
+    expect(res.body).toEqual({ basedOn: null, rows: [], discover: [] });
+  });
+
+  it('fills a thin row by genre, adds the next genre with few games, and suggests contrasting genres', async () => {
+    mockSteam();
+    // MapleStory has no close matches at all: no similar players and nothing from Steam.
+    const res = await getRecs(await signedIn([MAPLE]));
+    const body = res.body as RecommendationsResponse;
+
+    // Its main genre fills the row (MapleStory itself is owned, so left out), then its next genre.
+    expect(body.rows.map((r) => [r.game.appId, r.genre, r.recommendations.map((g) => [g.appId, g.source])])).toEqual([
+      [MAPLE, 'Platformer', [[SILKSONG, 'genre']]],
+      [MAPLE, 'RPG', [[ELDEN, 'genre']]],
+    ]);
+    // Platformer's contrasts: Strategy and Simulation have no games here, Card Game does, and
+    // Visual Novel is too poorly reviewed. Then RPG's: Racing, Sports and Rhythm are empty, Puzzle has one.
+    expect(body.discover.map((d) => [d.genre, d.insteadOf, d.games.map((g) => g.appId)])).toEqual([
+      ['Card Game', 'Platformer', [BALATRO]],
+      ['Puzzle', 'RPG', [PORTAL]],
+    ]);
+  });
+
+  it('marks no genre on rows with enough close matches', async () => {
+    mockSteam();
+    const res = await getRecs(await signedIn([CS2, DOTA]));
+    expect(row(res.body, CS2)!.genre).toBeNull();
   });
 
   it('requires sign-in', async () => {

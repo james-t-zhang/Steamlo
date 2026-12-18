@@ -1,12 +1,13 @@
 // Steam store tag names. Store items list tags by id only; the names come from one list.
 
+import type { Genre } from '@steamlo/shared';
 import { TtlCache } from '../lib/TtlCache';
 import { getJson } from './http';
 
 const tagCache = new TtlCache<Map<number, string>>(24 * 60 * 60_000, 2);
 
 /** Tags that work as genres, the way Steam's own library filter groups games. */
-export const GENRE_TAGS: readonly string[] = [
+export const GENRE_TAGS: readonly Genre[] = [
   'Action',
   'Adventure',
   'RPG',
@@ -49,4 +50,17 @@ export async function getTagNames(): Promise<Map<number, string>> {
         .map((t) => [t.tagid, t.name]),
     );
   });
+}
+
+/** Genre name to Steam tag id, for the genres Steam knows. */
+export async function getGenreTagIds(): Promise<Map<Genre, number>> {
+  const names = await getTagNames();
+  const ids = new Map<string, number>([...names].map(([id, name]) => [name, id]));
+  return new Map(GENRE_TAGS.flatMap((genre) => (ids.has(genre) ? [[genre, ids.get(genre)!] as const] : [])));
+}
+
+/** A game's genres, most voted first, from its tag ids (also most voted first). */
+export function genresOf(tagIds: readonly number[] | undefined, names: Map<number, string>): Genre[] {
+  const genres = new Set<string>(GENRE_TAGS);
+  return (tagIds ?? []).map((id) => names.get(id)).filter((name): name is Genre => !!name && genres.has(name));
 }

@@ -106,3 +106,14 @@ enum RankCategory {
   okay
   disliked
 }
+
+/// Hourly count of players in game, for finding games that are suddenly gaining players.
+/// Kept for about a week.
+model PlayerCount {
+  appId   Int
+  takenAt DateTime
+  players Int
+
+  @@id([appId, takenAt])
+  @@index([takenAt])
+}

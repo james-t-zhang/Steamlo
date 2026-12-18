@@ -10,6 +10,7 @@ import { config } from './config';
 import { db as defaultDb, type Db } from './db/prisma';
 import { HttpError } from './lib/errors';
 import { authRouter } from './routes/auth';
+import { browseRouter } from './routes/browse';
 import { gamesRouter } from './routes/games';
 import { playersRouter } from './routes/players';
 import { rankingsRouter } from './routes/rankings';
@@ -100,6 +101,8 @@ export function createApp(options: AppOptions = {}) {
       discord: discord ? { clientId: discord.clientId } : null,
     }),
   );
+  // Before /api/games, whose /:appId would claim it.
+  app.use('/api/games/browse', browseRouter(db));
   app.use('/api/games', gamesRouter);
   app.use('/api/players', playersRouter);
   app.use('/api/rankings', rankingsRouter(auth, createRankingService(db)));

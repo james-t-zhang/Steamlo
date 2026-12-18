@@ -135,6 +135,39 @@ async function getStoreItemBatch(appIds: number[], cc: string, options: StoreIte
   return items;
 }
 
+/** IStoreQueryService sort that ranks by current popularity (what the store's tag pages lead with). */
+const SORT_POPULAR = 10;
+
+/**
+ * The most popular released games carrying any of `tagIds`, with the same data as getStoreItems.
+ * A single tag group matches games with any of its tags.
+ */
+export async function queryPopularByTags(tagIds: number[], cc: string, count: number): Promise<RawStoreItem[]> {
+  const url = serviceUrl('IStoreQueryService/Query/v1/', {
+    query: {
+      start: 0,
+      count,
+      sort: SORT_POPULAR,
+      filters: {
+        released_only: true,
+        type_filters: { include_games: true },
+        ...(tagIds.length > 0 && { tagids_must_match: [{ tagids: tagIds }] }),
+      },
+    },
+    context: context(cc),
+    data_request: {
+      include_assets: true,
+      include_platforms: true,
+      include_reviews: true,
+      include_all_purchase_options: true,
+      include_tag_count: 20,
+      include_basic_info: true,
+    },
+  });
+  const raw = await getJson<StoreItemsResponse>(url);
+  return raw.response?.store_items ?? [];
+}
+
 /** Steam user review summary for one app, or null if it has none. */
 export async function getReviewSummary(appId: number, cc: string): Promise<ReviewSummary | null> {
   const url = serviceUrl('IStoreBrowseService/GetItems/v1/', {

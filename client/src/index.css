@@ -330,6 +330,11 @@ button {
   outline-offset: 1px;
 }
 
+/* Same breathing room as a section header above its cards. */
+.search-form .field-hint {
+  margin-top: 0.75rem;
+}
+
 .result-list {
   list-style: none;
   margin: 1rem 0 0;
@@ -589,10 +594,46 @@ button {
 
 /* ---------- For You ---------- */
 
-.recs-intro {
+/* "Because you play…" and "Discover": small headers spacing the two sections apart. */
+.recs-section-title {
+  margin: 0 0 0.75rem;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.recs + .recs-section-title {
+  margin-top: 2.5rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--border);
+}
+
+.recs-section-hint {
+  margin: -0.5rem 0 1rem;
+  font-size: 0.875rem;
+}
+
+.recs-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
   margin: 0 0 1rem;
   color: var(--muted);
-  font-size: 1.0625rem;
+}
+
+.browse-genres {
+  margin-bottom: 0.5rem;
+}
+
+.rec-genre {
+  padding: 0.05rem 0.6rem;
+  border-radius: 999px;
+  background: var(--surface-hover);
+  border: 1px solid var(--border);
+  font-size: 0.9375rem;
+  font-weight: 700;
 }
 
 .recs {
@@ -1476,6 +1517,57 @@ li,
 .help-button:focus-visible {
   border-color: var(--accent);
   color: var(--text);
+}
+
+.help-button-small {
+  width: 1.375rem;
+  height: 1.375rem;
+  padding: 0;
+  font-size: 0.75rem;
+  line-height: 1;
+}
+
+/* HoverHelp: dims and blurs the page while its popup is open. Neither catches the pointer. */
+.hover-help-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgb(0 0 0 / 0.35);
+  backdrop-filter: blur(6px);
+  pointer-events: none;
+  animation: hover-help-in 120ms ease-out;
+}
+
+.hover-help-popup {
+  position: fixed;
+  z-index: 91;
+  max-width: min(20rem, calc(100vw - 24px));
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.35);
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.45;
+  text-transform: none;
+  letter-spacing: normal;
+  pointer-events: none;
+  animation: hover-help-in 120ms ease-out;
+}
+
+@keyframes hover-help-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hover-help-backdrop,
+  .hover-help-popup {
+    animation: none;
+  }
 }
 
 .score-badge {
